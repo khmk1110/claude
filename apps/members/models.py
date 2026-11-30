@@ -39,6 +39,7 @@ class Member(models.Model):
     employment_type = models.CharField("雇用区分", max_length=16, choices=EmploymentType.choices)
     is_agency = models.BooleanField("代理店", default=False)
     joined_on = models.DateField("入社日・契約開始日", null=True, blank=True)
+    bank = models.TextField("振込先（銀行・支店・口座・名義）", blank=True)
     standard_days = models.DecimalField(
         "月間出勤基準（個人別）",
         max_digits=4,

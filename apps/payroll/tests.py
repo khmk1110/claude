@@ -1098,7 +1098,7 @@ class ExpenseDeleteTests(TableScreenshotTests):
                                          auto_target_month=NOV, dedupe_key="m2", status="reflected", reflected_statement=st_b)
         page = self.client.get("/payroll/expenses/fix/?month=2026-11&group=transport")
         self.assertContains(page, f'name="delete_{a.pk}"')
-        self.assertNotContains(page, f'name="delete_{b.pk}"')  # 確定済みの給与に入ったものは消せない
+        self.assertContains(page, "直すとこの人の確定を取り消します")  # 確定済みでも直せる（確定を取り消してから）
         self.client.post("/payroll/expenses/fix/", {"month": "2026-11", "group": "transport", "then": "",
                                                    f"member_{a.pk}": self.a.pk, f"amount_{a.pk}": "590", f"delete_{a.pk}": "1",
                                                    f"member_{b.pk}": self.b.pk, f"amount_{b.pk}": "4499"})
@@ -1531,3 +1531,36 @@ class LateExpenseAfterConfirmTests(TableScreenshotTests):
         st.refresh_from_db()
         self.assertFalse(st.is_confirmed)
         self.assertEqual(st.lines.get(code="transport_contractor").amount, 15000)
+
+
+class ExpenseFilesBankAndLateEditTests(TableScreenshotTests):
+    def test_bank_saved_on_transfers(self):
+        self.client.post("/payroll/transfers/?month=2026-11", {"action": "bank", "member": self.a.pk, "bank": "架空銀行 本店 普通 1234567"})
+        self.a.refresh_from_db()
+        self.assertEqual(self.a.bank, "架空銀行 本店 普通 1234567")
+
+    def test_edit_confirmed_expense_reopens_and_updates(self):
+        from apps.expenses.models import ExpenseCategory, ExpenseRecord
+
+        from .models import PayrollItemDefinition
+
+        cat = ExpenseCategory.objects.get(code="transport")
+        SalesCount.objects.create(member=self.a, month=NOV, kind="confirmed", count=1)
+        self.client.post("/expenses/line/", {"text": f"{self.a.name.replace(' ', '')} 50,000", "category": cat.pk, "target_month": "2026-11"})
+        self.client.get("/payroll/?month=2026-11")
+        st = PayrollStatement.objects.get(member=self.a, month=NOV)
+        PayrollItemDefinition.objects.filter(code="sales_commission").update(is_active=False)
+        calc.calculate(st)
+        PayrollStatement.objects.filter(pk=st.pk).update(checks={"leader": True, "gas": True, "deduct": True})
+        st.refresh_from_db()
+        calc.confirm(st)
+        rec = ExpenseRecord.objects.get(auto_member=self.a)
+        self.assertEqual(rec.status, "reflected")
+        page = self.client.get("/payroll/expenses/fix/?month=2026-11&group=transport")
+        self.assertContains(page, "資料を見る") if rec.source_file.file else None
+        self.client.post("/payroll/expenses/fix/?month=2026-11", {"month": "2026-11", "group": "transport",
+                                                                   f"amount_{rec.pk}": "60,000", f"member_{rec.pk}": str(self.a.pk)})
+        rec.refresh_from_db()
+        st.refresh_from_db()
+        self.assertEqual(rec.effective_amount, 60000)
+        self.assertFalse(st.is_confirmed)  # 確定を取り消して直した

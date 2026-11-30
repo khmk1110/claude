@@ -46,6 +46,7 @@
       </div>
     {% endif %}
 
+    {% include "payroll/_xfiles.html" with files=exp.gas.files %}
     <form method="post" action="{% url 'payroll_expenses:upload' %}" enctype="multipart/form-data" class="xupload {% if exp.gas.rows %}compact{% endif %}">{% csrf_token %}
       <input type="hidden" name="next" value="{{ request.path }}?month={{ month_param }}&step=2#gas"><input type="hidden" name="target_month" value="{{ month_param }}"><input type="hidden" name="kind" value="gasoline">
       <label class="drop">
@@ -120,6 +121,7 @@
       {% endif %}
       <a class="btn" href="{% url 'payroll:expenses_fix' %}?month={{ month_param }}&group=transport">名前・金額を直す</a>
     </div>
+    {% include "payroll/_xfiles.html" with files=exp.tr.files %}
     <form method="post" action="{% url 'payroll_expenses:upload' %}" enctype="multipart/form-data" class="xupload compact">{% csrf_token %}
       <input type="hidden" name="next" value="{{ request.path }}?month={{ month_param }}&step=2#transport"><input type="hidden" name="target_month" value="{{ month_param }}"><input type="hidden" name="kind" value="transport">
       <label class="drop"><input type="file" name="files" multiple accept="image/*,.pdf,.xlsx,.xls,.csv" onchange="this.form.querySelector('.drop-text').textContent='取り込み中…';this.form.submit()">
@@ -164,6 +166,7 @@
       <button class="btn btn-primary" type="submit">まとめて承認（{{ exp.other.open }}件）</button></form></div>{% endif %}
     <div class="xactions"><a class="btn" href="{% url 'payroll:expenses_fix' %}?month={{ month_param }}&group=other">名前・金額を直す</a></div>
     {% endif %}
+    {% include "payroll/_xfiles.html" with files=exp.other.files %}
     <details class="more" style="margin-top:10px"><summary>文で入れる（名前 金額）</summary>
     <form method="post" action="{% url 'payroll_expenses:line_import' %}" style="margin-top:8px">{% csrf_token %}
       <input type="hidden" name="next" value="{{ request.path }}?month={{ month_param }}&step=2#other"><input type="hidden" name="target_month" value="{{ month_param }}">

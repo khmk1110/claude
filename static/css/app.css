@@ -707,3 +707,13 @@ details.step.done:not([open]){padding-top:10px;padding-bottom:10px}
 .sheet-row .btn{grid-column:1/-1;justify-self:start}
 .prod-break{color:var(--primary-dark);text-align:right;white-space:normal;min-width:9em}
 .why-zero{display:block;font-size:12px;font-weight:400;color:var(--warn)}
+.tr-bank{grid-column:1/-1;font-size:13px;color:var(--muted)}
+.tr-bank summary{cursor:pointer}
+.tr-bank textarea{width:100%;margin-top:6px}
+.xfiles{margin:10px 0;font-size:14px}
+.xfiles summary{cursor:pointer;color:var(--primary-dark)}
+.xfiles ul{list-style:none;margin:8px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.xfiles a{display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);border-radius:10px;padding:6px;color:inherit;text-decoration:none;background:var(--surface)}
+.xfiles img{width:100%;height:100px;object-fit:cover;border-radius:6px;background:var(--bg)}
+.xfile-ico{font-size:40px;height:100px;display:grid;place-items:center}
+.xfiles small{display:block;color:var(--muted);font-size:11px}

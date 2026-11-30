@@ -16,6 +16,13 @@
   {% for r in rows %}
   <li class="tr-row {% if r.d.paid_at %}is-paid{% endif %}" data-st="{{ r.st.pk }}" data-amount="{{ r.st.net_amount|default:0 }}">
     <div class="tr-name"><b>{{ r.st.member.name }}</b><a class="small" href="{% url 'payroll:statement_pdf' r.st.pk %}?download=1">明細</a></div>
+    <details class="tr-bank">
+      <summary>{% if r.st.member.bank %}🏦 {{ r.st.member.bank|truncatechars:30 }}{% else %}🏦 振込先を登録{% endif %}</summary>
+      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="bank"><input type="hidden" name="member" value="{{ r.st.member.pk }}">
+        <textarea name="bank" rows="3" placeholder="〇〇銀行 〇〇支店 普通 1234567 ヤマダ タロウ">{{ r.st.member.bank }}</textarea>
+        <div class="form-row">{% if r.st.member.bank %}<button type="button" class="btn btn-sm" data-copy-text="{{ r.st.member.bank }}">コピー</button>{% endif %}<button class="btn btn-sm btn-primary" type="submit">保存</button></div>
+      </form>
+    </details>
     <button type="button" class="tr-amt" data-copy="{{ r.st.net_amount|default:0 }}" title="タップで金額をコピー">{{ r.st.net_amount|default:0|intcomma }}<small>円</small></button>
     <div class="tr-checks" style="grid-template-columns:1fr">
       <button type="button" class="tr-chk {% if r.d.paid_at %}on{% endif %}" data-field="paid">{% if r.d.paid_at %}✓ 振込済{% else %}振込{% endif %}</button>
@@ -28,6 +35,11 @@
   <a class="btn" href="{% url 'payroll:month_pdf' %}?month={{ month_param }}">明細を全員分保存</a>
 </div>
 <div id="copied" class="toast" hidden>金額をコピーしました</div>
+<script>
+document.querySelectorAll('[data-copy-text]').forEach(function(b){ b.addEventListener('click', function(){
+  navigator.clipboard && navigator.clipboard.writeText(b.dataset.copyText).then(function(){ b.textContent = 'コピーしました'; });
+}); });
+</script>
 <script>
 (() => {
   const csrf = () => document.cookie.split("; ").find(c => c.startsWith("csrftoken="))?.split("=")[1];

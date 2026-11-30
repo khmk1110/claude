@@ -222,6 +222,7 @@ def _expense_panels(month, members):
     tr_rows = [r["row"] for r in contractors + interns + employees if r["row"]] + tr_unknown
     tr["status"] = "processing" if tr["processing"] else status(tr_rows, bool(tr_rows))
     other = {"rows": other_rows, "total": sum(r["amount"] for r in other_rows), "open": sum(r["open"] for r in other_rows),
+             "files": [f for f in files if f.document_kind == "other_expense" or (f.document_kind not in ("gasoline", "transport") and f.file)],
              "processing": [f for f in processing if f.document_kind == "other_expense"]}
     other["status"] = status(other_rows, bool(other_rows))
     return {"gas": gas, "tr": tr, "other": other, "open_total": gas["open"] + tr["open"] + other["open"]}
@@ -284,6 +285,17 @@ def _group_records(month, group):
     return _month_expense_records(month, exclude_codes={"gasoline", "transport"})
 
 
+def _fix_changed(r, post, by_id) -> bool:
+    """「名前・金額を直す」でこの行に変更があるか（確定の取り消しが必要か判断する）。"""
+    if post.get(f"delete_{r.pk}") or post.get(f"exclude_{r.pk}"):
+        return True
+    raw = (post.get(f"amount_{r.pk}") or "").replace(",", "").replace("円", "").strip()
+    amount = _int_or_none(raw) if raw else None
+    mid = post.get(f"member_{r.pk}")
+    member = by_id.get(int(mid)) if mid and mid.isdigit() else None
+    return (amount is not None and amount != r.effective_amount) or (member is not None and member != r.effective_member)
+
+
 @payroll_view
 def expenses_fix(request):
     """名前と金額を手で直すための画面（給与の画面の「金額・名前を直す」）。"""
@@ -302,7 +314,7 @@ def expenses_fix(request):
     by_id = {m.pk: m for m in members}
 
     if request.method == "POST":
-        changed, errors = 0, []
+        changed, errors, reopened = 0, [], set()
         touched = {r.effective_member.pk for r in recs if r.effective_member}  # 名前を付け替えた時は前の人も計算し直す
         with transaction.atomic():
             for r in recs:
@@ -311,8 +323,15 @@ def expenses_fix(request):
                 label = r.name_text or (f"カード {r.card_code}" if r.card_code else f"{r.row_number}行目")
                 want_excluded = bool(request.POST.get(f"exclude_{r.pk}"))
                 try:
+                    if r.status == "reflected" and _fix_changed(r, request.POST, by_id):
+                        # 確定した給与に入っている行を直す時は、その人の確定を取り消してから直す（もう一度確定してもらう）
+                        st = r.reflected_statement
+                        if st and st.is_confirmed:
+                            calc.reopen(st, user=request.user, reason="経費の名前・金額を直すため取り消し")
+                            reopened.add(st.member.name)
+                        r.refresh_from_db()
                     if request.POST.get(f"delete_{r.pk}"):
-                        # 間違えて取り込んだ行を消す（確定済みの給与に入ったものは消せない）
+                        # 間違えて取り込んだ行を消す
                         if r.status == "reflected":
                             raise ValueError("確定済みの給与に入っているため消せません（給与の確定を取り消してから）")
                         sf = r.source_file
@@ -381,6 +400,8 @@ def expenses_fix(request):
                     messages.success(request, f"{ok}件を承認しました。")
                 for msg in skipped[:5]:
                     errors.append(f"承認できませんでした：{msg}")
+        if reopened:
+            messages.warning(request, f"確定していた {'、'.join(sorted(reopened))} さんの確定を取り消して直しました。もう一度確定してください。")
         if changed:
             calc.refresh_for_expenses(month, user=request.user, member_ids=touched)
             calc.refresh_for_expenses(month, user=request.user)
@@ -816,6 +837,15 @@ def transfers(request):
     from .models import StatementDelivery
 
     month = month_from_request(request)
+    if request.method == "POST" and request.POST.get("action") == "bank":
+        m = get_object_or_404(Member, pk=request.POST.get("member"))
+        before = m.bank
+        m.bank = request.POST.get("bank", "").strip()[:500]
+        m.save(update_fields=["bank"])
+        audit.log("members.bank", target=m, before={"振込先": "登録あり" if before else ""}, after={"振込先": "登録あり" if m.bank else ""},
+                  user=request.user)
+        messages.success(request, f"{m.name}さんの振込先を保存しました。")
+        return redirect(f"/payroll/transfers/?month={month:%Y-%m}")
     sts = list(PayrollStatement.objects.filter(month=month, status=S.CONFIRMED).select_related("member")
                .order_by("member__display_order", "member_id"))
     deliveries = {d.statement_id: d for d in StatementDelivery.objects.filter(statement__in=sts)}
