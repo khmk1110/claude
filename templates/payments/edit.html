@@ -6,6 +6,14 @@
 {% if p.error_message %}<div class="notice notice-block">⚠️ {{ p.error_message }}
   {% if p.file and p.status == "draft" %}<form method="post" action="{% url 'payments:reread' p.pk %}" class="notice-actions">{% csrf_token %}<button class="btn" type="submit">もう一度読み取る</button></form>{% endif %}</div>{% endif %}
 <div class="pay-edit">
+  {% if p.file %}
+  <div class="card">
+    <p class="card-title">請求書</p>
+    {% if p.original_name|lower|slice:"-4:" == ".pdf" %}<a class="btn" href="{% url 'payments:file' p.pk %}" target="_blank">PDFを開く</a>
+    {% else %}<a href="{% url 'payments:file' p.pk %}" target="_blank"><img src="{% url 'payments:file' p.pk %}" alt="請求書" style="max-width:100%;border-radius:8px"></a>{% endif %}
+    {% if p.ocr_text %}<details class="small" style="margin-top:8px"><summary>読み取った文字</summary><pre style="white-space:pre-wrap">{{ p.ocr_text }}</pre></details>{% endif %}
+  </div>
+  {% endif %}
   <form method="post" class="card">{% csrf_token %}
     <div class="fix-fields" style="grid-template-columns:1fr">
       <label class="fix-field"><span>支払先</span><input name="payee_name" value="{{ p.payee_name }}" list="payee-list" required autocomplete="off"></label>
@@ -23,13 +31,5 @@
     <div class="form-row"><button class="btn btn-primary" type="submit">保存</button>
       {% if p.pk and p.status != "paid" %}<button class="btn" type="submit" name="action" value="delete" formnovalidate onclick="return confirm('この支払いを消しますか？')">削除</button>{% endif %}</div>
   </form>
-  {% if p.file %}
-  <div class="card">
-    <p class="card-title">請求書</p>
-    {% if p.original_name|lower|slice:"-4:" == ".pdf" %}<a class="btn" href="{% url 'payments:file' p.pk %}" target="_blank">PDFを開く</a>
-    {% else %}<a href="{% url 'payments:file' p.pk %}" target="_blank"><img src="{% url 'payments:file' p.pk %}" alt="請求書" style="max-width:100%;border-radius:8px"></a>{% endif %}
-    {% if p.ocr_text %}<details class="small" style="margin-top:8px"><summary>読み取った文字</summary><pre style="white-space:pre-wrap">{{ p.ocr_text }}</pre></details>{% endif %}
-  </div>
-  {% endif %}
 </div>
 {% endblock %}

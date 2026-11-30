@@ -318,3 +318,24 @@ class PayrollRowAutoPaidTests(TestCase):
         StatementDelivery.objects.create(statement=st, paid_at=timezone.now())
         page = self.client.get("/payments/?month=2026-11")
         self.assertContains(page, "全員振込済み（給与の振込から自動）")
+
+
+class QuickEditTests(TestCase):
+    def test_amount_and_bank_editable_even_after_paid(self):
+        from apps.accounts import stepup
+        from apps.accounts.models import User
+
+        u = User.objects.create_user("o", password="x-pass-12345", role=User.Role.OWNER)
+        stepup.set_password("payroll", "pay-pass")
+        self.client.force_login(u)
+        self.client.post("/stepup/payroll/", {"password": "pay-pass"})
+        payee = Payee.objects.create(name="架空商店")
+        p = Payment.objects.create(month=NOV, payee=payee, payee_name="架空商店", amount=1000, status=Payment.Status.PAID)
+        page = self.client.get("/payments/?month=2026-11")
+        self.assertContains(page, "振込先を入れる")
+        self.assertEqual(self.client.post(f"/payments/{p.pk}/quick/", {"amount": "2,500"}).status_code, 200)
+        self.client.post(f"/payments/{p.pk}/quick/", {"bank": "架空銀行 本店 普通 1111111"})
+        p.refresh_from_db()
+        payee.refresh_from_db()
+        self.assertEqual((p.amount, p.bank, p.status), (2500, "架空銀行 本店 普通 1111111", Payment.Status.PAID))
+        self.assertEqual(payee.bank, "架空銀行 本店 普通 1111111")  # 次回から自動で入る

@@ -224,6 +224,8 @@ def guess(text: str, *, own_company: str = "", known_payees: list[str] | None = 
         if any(w in flat[i] for w in BANK_WORDS) and "御中" not in l:
             t = re.sub(r"【[^】]*】|お支払条件|銀行振込(?=【|$)|お支払期限|までにお支払いください。?", " ", l)
             t = _DATE.sub(" ", t)
+            t = re.sub(r"(^|\s)日\s*\(\s*[月火水木金土日]\s*\)", " ", t)  # 日付を消した後の「日 (月)」
+            t = re.sub(r"^\s*(日|me\s*税\s*:)\s*", "", t)
             t = re.sub(r"\s+", " ", t).strip(" |:：")
             if t:
                 bank_lines.append(t)

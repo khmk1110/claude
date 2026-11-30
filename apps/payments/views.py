@@ -304,6 +304,28 @@ def toggle_paid(request, pk):
 
 @payments_view
 @require_POST
+def quick_edit(request, pk):
+    """一覧から金額・振込先をその場で直す（支払い済みでも直せる）。"""
+    p = get_object_or_404(Payment, pk=pk)
+    before = {"金額": p.amount, "振込先": p.bank}
+    if "amount" in request.POST:
+        amount = _int(request.POST.get("amount"))
+        if amount is None or amount < 0:
+            return JsonResponse({"detail": "金額を数字で入れてください。"}, status=400)
+        p.amount = amount
+    if "bank" in request.POST:
+        p.bank = request.POST.get("bank", "").strip()[:500]
+        if p.payee_id:
+            Payee.objects.filter(pk=p.payee_id).update(bank=p.bank)  # 次回から同じ振込先を自動で入れる
+    if p.status in (P.DRAFT, P.PROCESSING) and p.amount:
+        p.status = P.UNPAID
+    p.save()
+    audit.log("payments.quick_edit", target=p, before=before, after={"金額": p.amount, "振込先": p.bank}, user=request.user)
+    return JsonResponse({"ok": True, "amount": p.amount})
+
+
+@payments_view
+@require_POST
 def add_monthly(request):
     """毎月の支払い（家賃など）を、この月の分としてまとめて入れる。"""
     month = month_from_request(request)

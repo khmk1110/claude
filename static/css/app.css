@@ -718,3 +718,8 @@ details.step.done:not([open]){padding-top:10px;padding-bottom:10px}
 .xfile-ico{font-size:40px;height:100px;display:grid;place-items:center}
 .xfiles small{display:block;color:var(--muted);font-size:11px}
 .tr-auto-ok{display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:10px;background:var(--ok-weak);color:var(--ok);font-weight:700;font-size:14px}
+.pay-amt{cursor:pointer;background:none;border:0;padding:0;text-align:right;color:inherit}
+.pay-amt .edit-ico{font-size:12px;color:var(--muted)}
+.pay-extra{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:13px}
+.pay-bank{background:none;border:0;padding:0;font:inherit;color:var(--muted);text-align:left;cursor:pointer;white-space:normal}
+.pay-file{color:var(--primary-dark)}

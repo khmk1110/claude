@@ -71,6 +71,19 @@
 (() => {
   const csrf = () => document.cookie.split("; ").find(c => c.startsWith("csrftoken="))?.split("=")[1];
   document.querySelectorAll(".pay-list").forEach(list => list.addEventListener("click", async e => {
+    const q = e.target.closest("[data-quick]");
+    if (q) {
+      e.preventDefault();
+      const isBank = q.classList.contains("pay-bank");
+      const cur = isBank ? q.dataset.bank : q.dataset.amount;
+      const v = prompt(isBank ? "振込先（銀行・支店・口座・名義）" : "金額（円）", cur);
+      if (v === null) return;
+      const body = new URLSearchParams(isBank ? {bank: v} : {amount: v.replace(/[,円\s]/g, "")});
+      const res = await fetch(q.dataset.quick, {method: "POST", headers: {"X-CSRFToken": csrf()}, body});
+      if (!res.ok) { alert((await res.json().catch(() => ({}))).detail || "保存できませんでした。"); return; }
+      location.reload();
+      return;
+    }
     const b = e.target.closest(".tr-chk"); if (!b) return;
     if (!b.dataset.url) return;  // 給与の行（自動）はリンクのまま開く
     e.preventDefault();

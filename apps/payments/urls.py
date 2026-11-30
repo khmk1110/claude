@@ -14,6 +14,7 @@ urlpatterns = [
     path("new/", views.edit, name="new"),
     path("<int:pk>/", views.edit, name="edit"),
     path("<int:pk>/paid/", views.toggle_paid, name="toggle_paid"),
+    path("<int:pk>/quick/", views.quick_edit, name="quick_edit"),
     path("<int:pk>/file/", views.invoice_file, name="file"),
     path("<int:pk>/reread/", views.reread, name="reread"),
     path("reread-all/", views.reread_all, name="reread_all"),
