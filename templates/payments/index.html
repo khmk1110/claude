@@ -72,6 +72,7 @@
   const csrf = () => document.cookie.split("; ").find(c => c.startsWith("csrftoken="))?.split("=")[1];
   document.querySelectorAll(".pay-list").forEach(list => list.addEventListener("click", async e => {
     const b = e.target.closest(".tr-chk"); if (!b) return;
+    if (!b.dataset.url) return;  // 給与の行（自動）はリンクのまま開く
     e.preventDefault();
     const li = b.closest(".tr-row"), on = !b.classList.contains("on");
     b.disabled = true;

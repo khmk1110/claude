@@ -297,3 +297,24 @@ class PayrollTotalTests(TestCase):
             PayrollStatement.objects.filter(pk=st.pk).update(status=status, net_amount=net)
         t = month_totals(NOV)
         self.assertEqual(t["payments"], 230000)  # 未確定も見込みで入れる・マイナスの人は0
+
+
+class PayrollRowAutoPaidTests(TestCase):
+    def test_all_paid_shows_automatic_status_not_button(self):
+        from django.utils import timezone
+
+        from apps.accounts import stepup
+        from apps.accounts.models import User
+        from apps.members.models import Member
+        from apps.payroll.models import PayrollStatement, StatementDelivery
+
+        u = User.objects.create_user("o", password="x-pass-12345", role=User.Role.OWNER)
+        stepup.set_password("payroll", "pay-pass")
+        self.client.force_login(u)
+        self.client.post("/stepup/payroll/", {"password": "pay-pass"})
+        m = Member.objects.create(name="架空 一", employment_type="contractor")
+        st = PayrollStatement.objects.create(member=m, month=NOV, employment_type="contractor")
+        PayrollStatement.objects.filter(pk=st.pk).update(status="confirmed", net_amount=100000, snapshot={"lines": []})
+        StatementDelivery.objects.create(statement=st, paid_at=timezone.now())
+        page = self.client.get("/payments/?month=2026-11")
+        self.assertContains(page, "全員振込済み（給与の振込から自動）")

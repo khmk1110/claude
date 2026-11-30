@@ -6,6 +6,7 @@
   </a>
   <span class="tr-amt" style="cursor:default">{{ pr.amount|intcomma }}<small>円</small></span>
   <div class="tr-checks" style="grid-template-columns:1fr">
-    <a class="tr-chk {% if pr.paid %}on{% endif %}" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="{% url 'payroll:transfers' %}?month={{ month_param }}">{% if pr.paid %}✓ 全員振込済み{% else %}振込の画面で1人ずつチェック ›{% endif %}</a>
+    {% if pr.paid %}<span class="tr-auto-ok">✓ 全員振込済み（給与の振込から自動）</span>
+    {% else %}<a class="tr-chk" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="{% url 'payroll:transfers' %}?month={{ month_param }}">振込 {{ pr.paid_count }}/{{ pr.count }}人（給与の振込で1人ずつ） ›</a>{% endif %}
   </div>
 </li>

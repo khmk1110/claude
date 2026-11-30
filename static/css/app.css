@@ -717,3 +717,4 @@ details.step.done:not([open]){padding-top:10px;padding-bottom:10px}
 .xfiles img{width:100%;height:100px;object-fit:cover;border-radius:6px;background:var(--bg)}
 .xfile-ico{font-size:40px;height:100px;display:grid;place-items:center}
 .xfiles small{display:block;color:var(--muted);font-size:11px}
+.tr-auto-ok{display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:10px;background:var(--ok-weak);color:var(--ok);font-weight:700;font-size:14px}
