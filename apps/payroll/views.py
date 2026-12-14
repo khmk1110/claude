@@ -1446,6 +1446,24 @@ def sales(request):
                         changed += 1
                 # 保存したら計算し直す（確定済みの人は変えない）
                 calc.prepare_month(month, user=request.user)
+                # 単価を直接入れた人：その月だけその単価（出勤日数・件数から出す人は空欄のまま＝自動）
+                for m in members:
+                    name = f"unit_{m.pk}"
+                    if name not in request.POST or m.employment_type not in calc.PAYROLL_TYPES:
+                        continue
+                    raw = request.POST.get(name, "").replace(",", "").replace("円", "").strip()
+                    value = _int_or_none(raw) if raw else None
+                    if raw and (value is None or value < 0):
+                        raise ValueError(f"{m.name}: 単価は数字で入れてください。")
+                    st, _ = PayrollStatement.objects.get_or_create(
+                        member=m, month=month, defaults={"employment_type": m.employment_type, "auto_created": True})
+                    if st.is_confirmed:
+                        continue
+                    cur = st.inputs.filter(key=PayrollInput.Key.UNIT_PRICE).first()
+                    if (cur.override_value if cur else None) != (Decimal(value) if value is not None else None):
+                        calc.set_input_override(st, PayrollInput.Key.UNIT_PRICE, value, user=request.user,
+                                                reason="この月の事情で単価を手入力" if value is not None else "")
+                        changed += 1
                 for st in PayrollStatement.objects.filter(month=month).exclude(status=S.CONFIRMED):
                     calc.calculate(st, user=request.user, log=False)
         except ValueError as e:
@@ -1478,11 +1496,13 @@ def sales(request):
                 except ValueError:
                     unit = None
         manual_unit = unit_overrides.get(m.pk)
+        auto_unit = unit
         if manual_unit is not None:
-            unit = int(manual_unit)  # 1人ずつ確認で手入力した単価を優先
+            unit = int(manual_unit)  # 手入力した単価を優先
         rows.append({
             "member": m, "att": att, "acq": val(SalesCount.Kind.ACQUIRED), "conf": val(SalesCount.Kind.CONFIRMED), "unit": unit,
-            "unit_manual": manual_unit is not None,
+            "unit_manual": manual_unit is not None, "auto_unit": auto_unit,
+            "unit_value": int(manual_unit) if manual_unit is not None else "",
             "payroll": payroll, "product_based": bool(own),
             # 商品別の人は全部の商品（全員共通の都市ガスなども含む）、それ以外の人は件数が入っている都市ガスなどだけ
             "products": [(p, val(SalesCount.Kind.CONFIRMED, p)) for p in own + ([c for c in common_products if c not in own] if own else [])],

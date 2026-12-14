@@ -1564,3 +1564,20 @@ class ExpenseFilesBankAndLateEditTests(TableScreenshotTests):
         st.refresh_from_db()
         self.assertEqual(rec.effective_amount, 60000)
         self.assertFalse(st.is_confirmed)  # 確定を取り消して直した
+
+
+class SalesListUnitTests(TableScreenshotTests):
+    """件数の一覧から単価を直接入れられる（出勤日数・獲得件数がなくてもよい）。空欄の人は自動のまま。"""
+
+    def test_direct_unit_without_days_or_acquired(self):
+        SalesCount.objects.create(member=self.a, month=NOV, kind="confirmed", count=10)
+        SalesCount.objects.create(member=self.b, month=NOV, kind="confirmed", count=5)
+        self.client.post("/payroll/sales/", {"month": "2026-11", f"unit_{self.a.pk}": "8,000", f"unit_{self.b.pk}": ""})
+        st = PayrollStatement.objects.get(member=self.a, month=NOV)
+        line = st.lines.get(code="sales_commission")
+        self.assertEqual((line.unit_price, line.amount), (8000, 80000))
+        self.assertFalse([m for m in st.calc_messages if "単価" in m["text"] and m["level"] == "error"])
+        st_b = PayrollStatement.objects.get(member=self.b, month=NOV)
+        self.assertIsNone(st_b.inputs.get(key="unit_price").override_value)  # 空欄の人は自動のまま
+        page = self.client.get("/payroll/?month=2026-11&step=1")
+        self.assertNotContains(page, "大石 一郎、")  # 単価を入れた人は獲得件数がなくても止まらない

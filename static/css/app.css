@@ -723,3 +723,5 @@ details.step.done:not([open]){padding-top:10px;padding-bottom:10px}
 .pay-extra{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:13px}
 .pay-bank{background:none;border:0;padding:0;font:inherit;color:var(--muted);text-align:left;cursor:pointer;white-space:normal}
 .pay-file{color:var(--primary-dark)}
+.unit-input{width:90px;text-align:right}
+.unit-input.is-manual{border-color:var(--warn);background:var(--warn-weak);font-weight:700}
