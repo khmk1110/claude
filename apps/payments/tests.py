@@ -130,7 +130,7 @@ class SalesAndPayrollRowTests(TestCase):
         PayrollStatement.objects.filter(pk=st.pk).update(status="confirmed", net_amount=250000, snapshot={"lines": []})
         Payment.objects.create(month=NOV, payee_name="事務所家賃", amount=30000, status="unpaid")
         page = self.client.get("/payments/?month=2026-11")
-        self.assertContains(page, "個人事業主・インターン給与")
+        self.assertContains(page, "個人事業主・インターン・代理店")
         self.assertContains(page, "280,000")  # 支払い合計に給与の確定額が入る
         StatementDelivery.objects.create(statement_id=st.pk, paid_at="2026-11-30T10:00:00+09:00")
         self.assertContains(self.client.get("/payments/?month=2026-11"), "全員振込済み")
@@ -278,7 +278,7 @@ class TextImportAndStatementTests(TestCase):
         st = PayrollStatement.objects.create(member=m, month=NOV, employment_type="contractor")
         PayrollStatement.objects.filter(pk=st.pk).update(status="confirmed", net_amount=200000, snapshot={"lines": []})
         page = self.client.get("/payments/list/?month=2026-11")
-        self.assertContains(page, "個人事業主・インターン給与")
+        self.assertContains(page, "個人事業主・インターン・代理店")
         self.assertContains(page, "330,000円")   # 支出 = 30,000 + 100,000 + 給与 200,000
         self.assertContains(page, "170,000円")   # 差引 = 500,000 − 330,000
 

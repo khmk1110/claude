@@ -51,7 +51,7 @@ def monthly_flow(month):
 
     pm = prev_month(month)
     members = list(members_for_month(month))
-    payroll_members = [m for m in members if m.employment_type in ("contractor", "intern")]
+    payroll_members = [m for m in members if m.employment_type in ("contractor", "intern", "agency")]
     q, pq = f"?month={month:%Y-%m}", f"?month={pm:%Y-%m}"
 
     started = ShiftEntry.objects.filter(member__in=members, date__gte=month, date__lte=month_end(month)).values("member").distinct().count()

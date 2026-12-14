@@ -914,7 +914,8 @@ def month_home(request):
     conf = set(SalesCount.objects.filter(month=month, kind="confirmed", count__gt=0, member__in=members).values_list("member", flat=True))
     unit_manual = set(PayrollInput.objects.filter(statement__month=month, key=PayrollInput.Key.UNIT_PRICE, override_value__isnull=False)
                       .values_list("statement__member_id", flat=True))
-    need_acq = [m for m in members if m.pk in conf and m.pk not in acq and m.pk not in unit_manual]  # 単価を出すのに獲得件数が必要
+    need_acq = [m for m in members if m.pk in conf and m.pk not in acq and m.pk not in unit_manual
+                and m.employment_type != EmploymentType.AGENCY]  # 代理店は単価の判定をしない  # 単価を出すのに獲得件数が必要
     no_pay = [m for m in calc.payroll_members(month) if m.pk not in {x.pk for x in members}]  # メンバーだが今月は給与なし
     sts = list(PayrollStatement.objects.filter(month=month).select_related("member").prefetch_related("lines", "inputs")
                .order_by("member__display_order", "member_id"))

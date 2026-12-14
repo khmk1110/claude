@@ -1581,3 +1581,21 @@ class SalesListUnitTests(TableScreenshotTests):
         self.assertIsNone(st_b.inputs.get(key="unit_price").override_value)  # 空欄の人は自動のまま
         page = self.client.get("/payroll/?month=2026-11&step=1")
         self.assertNotContains(page, "大石 一郎、")  # 単価を入れた人は獲得件数がなくても止まらない
+
+
+class AgencyTests(TableScreenshotTests):
+    """代理店：個人事業主の決まり（営業報酬・35,000円・アプリ手数料）は使わず、契約した金額（毎月の項目）と経費で払う。"""
+
+    def test_agency_paid_by_contract_item_only(self):
+        ag = Member.objects.create(name="架空 代理店", employment_type="agency")
+        SalesCount.objects.create(member=ag, month=NOV, kind="confirmed", count=10)
+        self.client.get("/payroll/?month=2026-11")
+        st = PayrollStatement.objects.get(member=ag, month=NOV)
+        codes = set(st.lines.values_list("code", flat=True))
+        self.assertFalse(codes & {"sales_commission", "app_fee", "transport_contractor", "gasoline"})
+        self.client.post(f"/payroll/review/{st.pk}/", {"action": "adhoc_add", "name": "代理店契約", "kind": "earning",
+                                                       "amount": "200000", "monthly": "1"})
+        st.refresh_from_db()
+        self.assertEqual(st.net_amount, 200000)
+        self.assertNotContains(self.client.get("/payroll/?month=2026-11&step=1"), "獲得件数が入っていない人")
+        self.assertContains(self.client.get("/members/?emp=agency"), "架空 代理店")

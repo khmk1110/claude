@@ -8,7 +8,7 @@
        <a class="btn-light" href="{% url 'payroll:index' %}?month={{ st.month|date:'Y-m' }}">一覧</a>
        {% if next_st %}<a class="btn-light" href="{% url 'payroll:detail' next_st.pk %}">{{ next_st.month|date:"Y年n月" }} ▶</a>{% endif %}</div>
 </div>
-<p class="muted">{{ st.get_employment_type_display }}{% if st.member.is_agency %}（代理店）{% endif %}　メンバー番号 {{ st.member.member_no }}{% if st.calculated_at %}　最終計算 {{ st.calculated_at|date:"Y-m-d H:i" }}{% endif %}{% if st.confirmed_at %}　確定 {{ st.confirmed_at|date:"Y-m-d H:i" }}（{{ st.confirmed_by|default:"-" }}）{% endif %}</p>
+<p class="muted">{{ st.get_employment_type_display }}　メンバー番号 {{ st.member.member_no }}{% if st.calculated_at %}　最終計算 {{ st.calculated_at|date:"Y-m-d H:i" }}{% endif %}{% if st.confirmed_at %}　確定 {{ st.confirmed_at|date:"Y-m-d H:i" }}（{{ st.confirmed_by|default:"-" }}）{% endif %}</p>
 
 {% if st.needs_review %}<div class="card attnbox"><b>確定後に元データが変更されています。</b>金額は自動では変わりません。必要なら確定を取り消して再計算してください。<pre class="small">{{ st.review_note }}</pre></div>{% endif %}
 {% for m in st.calc_messages %}<p class="{% if m.level == 'error' %}warn{% else %}attn{% endif %}">{% if m.level == 'error' %}要入力：{% else %}注意：{% endif %}{{ m.text }}</p>{% endfor %}

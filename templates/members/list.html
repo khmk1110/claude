@@ -19,7 +19,7 @@
   {% for m in members %}
   <li><a class="mrow" href="{% url 'members:edit' m.pk %}">
     <span class="mno">{{ m.member_no }}</span>
-    <span class="mmain"><b>{{ m.name }}</b><span class="small muted">{{ m.get_employment_type_display }}{% if m.is_agency %}・代理店{% endif %}{% if m.paid_leave_target %}・有給管理{% endif %}{% if m.status != "active" %}・退職 {{ m.retired_on|date:"Y/n/j" }}{% endif %}</span></span>
+    <span class="mmain"><b>{{ m.name }}</b><span class="small muted">{{ m.get_employment_type_display }}{% if m.paid_leave_target %}・有給管理{% endif %}{% if m.status != "active" %}・退職 {{ m.retired_on|date:"Y/n/j" }}{% endif %}</span></span>
     <span class="chev">›</span></a></li>
   {% empty %}<li class="muted" style="padding:14px">該当するメンバーがいません。</li>{% endfor %}
 </ul>

@@ -36,7 +36,8 @@ from .models import (
 
 Key = PayrollInput.Key
 Method = PayrollItemDefinition.Method
-PAYROLL_TYPES = (EmploymentType.CONTRACTOR, EmploymentType.INTERN)  # 正社員は明細を作らない
+# 明細を作る区分（正社員は明細を作らない）。代理店は契約した金額（毎月の項目・この月の項目）と経費で払う
+PAYROLL_TYPES = (EmploymentType.CONTRACTOR, EmploymentType.INTERN, EmploymentType.AGENCY)
 
 
 def yen(n) -> str:

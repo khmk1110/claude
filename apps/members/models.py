@@ -9,8 +9,9 @@ from apps.core.text import normalize_name
 
 class EmploymentType(models.TextChoices):
     EMPLOYEE = "employee", "正社員"
-    CONTRACTOR = "contractor", "個人事業主"  # 代理店も個人事業主として登録（is_agency）
+    CONTRACTOR = "contractor", "個人事業主"
     INTERN = "intern", "インターン"
+    AGENCY = "agency", "代理店"  # 個人事業主とも正社員とも違う、契約した金額で払う
 
 
 # 月間出勤基準の初期値。個人別（Member.standard_days）・月別（MonthlyStandardOverride）で上書きできる。
@@ -18,6 +19,7 @@ DEFAULT_STANDARD_DAYS = {
     EmploymentType.EMPLOYEE: Decimal("22"),
     EmploymentType.CONTRACTOR: Decimal("20"),
     EmploymentType.INTERN: None,  # 保留: インターンの基準日数は未確定
+    EmploymentType.AGENCY: None,  # 代理店は出勤日数の基準なし
 }
 
 
