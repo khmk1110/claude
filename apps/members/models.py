@@ -86,6 +86,43 @@ class Member(models.Model):
                 self.display_order = (last or 0) + 10  # 追加した順に一番最後へ
         super().save(*args, **kwargs)
 
+    def delete_with_records(self):
+        """メンバーと、その人のシフト・勤怠・件数・確定前の給与などをまとめて消す。
+
+        確定した給与（明細）がある人と、チームのリーダーの人は消さない（理由を ValueError で返す）。
+        経費の行は消さずに「誰の分か不明」に戻す（ほかの人に付け直せるように）。
+        """
+        from django.db import transaction
+
+        from apps.attendance.models import AttendanceDay, PaidLeaveAdjustment, PaidLeaveGrant, PaidLeaveRequest
+        from apps.expenses.models import ExpenseRecord
+        from apps.payroll.models import BaseSalary, EmployeePay, PayrollStatement, SalesCount, TeamMembership
+        from apps.shifts.models import ShiftEntry
+
+        if PayrollStatement.objects.filter(member=self, status=PayrollStatement.Status.CONFIRMED).exists():
+            raise ValueError("確定した給与の記録がある人は削除できません（給与の記録は残す必要があります）。在籍状況を「退職」にしてください。")
+        if self.led_teams.exists():
+            raise ValueError("チームのリーダーになっています。給与 › 設定 › チームでリーダーを変えてから削除してください。")
+        with transaction.atomic():
+            ExpenseRecord.objects.filter(member=self).update(member=None)
+            ExpenseRecord.objects.filter(auto_member=self).update(auto_member=None)
+            self.cards.update(member=None)
+            for model in (ShiftEntry, AttendanceDay, PaidLeaveAdjustment, PaidLeaveRequest, PaidLeaveGrant, SalesCount,
+                          BaseSalary, TeamMembership, EmployeePay):
+                model.objects.filter(member=self).delete()
+            PayrollStatement.objects.filter(member=self).delete()
+            self.delete()
+
+    def record_summary(self) -> str:
+        """削除すると一緒に消える記録の数（確認のために出す）。"""
+        from apps.payroll.models import PayrollStatement, SalesCount
+        from apps.shifts.models import ShiftEntry
+
+        parts = [("シフト", ShiftEntry.objects.filter(member=self).count()), ("勤怠", self.attendance_days.count()),
+                 ("件数", SalesCount.objects.filter(member=self).count()),
+                 ("確定前の給与", PayrollStatement.objects.filter(member=self).exclude(status="confirmed").count())]
+        return "・".join(f"{k}{n}件" for k, n in parts if n)
+
     def has_history(self) -> bool:
         """シフト・勤怠・有給・営業件数・給与・経費のいずれかの記録があるか（あれば削除せず退職扱いにする）。"""
         from apps.attendance.models import AttendanceDay, PaidLeaveGrant, PaidLeaveRequest

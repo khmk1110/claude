@@ -17,7 +17,8 @@
   <div class="form-actions"><button class="btn btn-primary" type="submit">保存する</button><a class="btn" href="{% url 'members:list' %}">戻る</a></div>
 </form>
 {% if can_delete %}
-<form method="post" action="{% url 'members:delete' member.pk %}" style="margin-top:16px" onsubmit="return confirm('{{ member.name }}さんを削除します。元に戻せません。よろしいですか？')">{% csrf_token %}
-  <button class="btn btn-danger" type="submit">このメンバーを削除（記録がない人だけ）</button></form>
+<form method="post" action="{% url 'members:delete' member.pk %}" style="margin-top:16px" onsubmit="return confirm('{{ member.name|escapejs }}さんを削除します。{% if record_summary %}{{ record_summary|escapejs }}も一緒に消えます。{% endif %}元に戻せません。よろしいですか？')">{% csrf_token %}
+  <button class="btn btn-danger" type="submit">このメンバーを削除</button>
+  <p class="small muted" style="margin-top:6px">{% if record_summary %}一緒に消える記録：{{ record_summary }}。{% endif %}辞めた人は削除せず、在籍状況を「退職」にしてください（過去の給与・勤怠が残ります）。</p></form>
 {% endif %}
 {% endblock %}

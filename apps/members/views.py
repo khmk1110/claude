@@ -63,7 +63,7 @@ def edit(request, pk=None):
         messages.success(request, f"{m.name}さんを{'更新' if pk else '追加'}しました（メンバー番号 {m.member_no}）。")
         return redirect("members:list")
     return render(request, "members/edit.html", {"form": form, "member": member,
-                                                 "can_delete": bool(pk) and not member.has_history()})
+                                                 "can_delete": bool(pk), "record_summary": member.record_summary() if pk else ""})
 
 
 @login_required
@@ -71,12 +71,14 @@ def delete(request, pk):
     member = get_object_or_404(Member, pk=pk)
     if request.method != "POST":
         return redirect("members:edit", pk=pk)
-    if member.has_history():
-        messages.error(request, "シフトや給与などの記録がある人は削除できません。在籍状況を「退職」にしてください。")
+    snap, name, summary = _snapshot(member), member.name, member.record_summary()
+    try:
+        member.delete_with_records()
+    except ValueError as e:
+        messages.error(request, str(e))
         return redirect("members:edit", pk=pk)
-    audit.log("member.delete", target=member, before=_snapshot(member), request=request)
-    name = member.name
-    member.delete()
+    audit.log("member.delete", target_type="members.Member", target_id=str(pk), target_repr=name,
+              before={**snap, "一緒に消した記録": summary}, request=request)
     messages.success(request, f"{name}さんを削除しました。")
     return redirect("members:list")
 
