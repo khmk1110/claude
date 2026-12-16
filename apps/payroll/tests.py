@@ -1108,40 +1108,46 @@ class ExpenseDeleteTests(TableScreenshotTests):
 
 
 class StaffPayTests(TableScreenshotTests):
-    """正社員：明細は作らず、給与＋交通費＋経費の合計を出して支出に入れる。"""
+    """正社員：報酬・手当制度に沿って、件数などから全額を自動で出す（明細は作らない）。支出の合計にも入る。"""
+
+    def test_rules(self):
+        from apps.payroll import staff
+
+        self.assertEqual([staff.incentive_for(n) for n in (59, 60, 75, 99, 100, 120, 129, 130, 145)],
+                         [0, 10000, 30000, 70000, 100000, 180000, 180000, 210000, 240000])
+        self.assertEqual(staff.rent_for(65, 120000, 22)[0], 30000)   # 1/4
+        self.assertEqual(staff.rent_for(70, 120000, 22)[0], 40000)   # 1/3
+        self.assertEqual(staff.rent_for(80, 150000, 23)[0], 40000)   # 上限4万
+        self.assertEqual(staff.rent_for(80, 120000, 21)[0], 0)       # 出勤22日未満はなし
+        self.assertEqual(staff.rent_for(59, 120000, 22)[0], 0)
 
     def test_staff_total_goes_into_payments(self):
         from apps.expenses import importer
-        from apps.expenses.models import ExpenseCategory
+        from apps.expenses.models import ExpenseCategory, ExpenseRecord
         from apps.members.models import Member
         from apps.payments.views import month_totals
-        from apps.payroll.models import BaseSalary
+        from apps.payroll.staff import staff_rows
 
         e = Member.objects.create(name="架空 社員", employment_type="employee", joined_on=date(2025, 1, 1))
         new = Member.objects.create(name="架空 新人", employment_type="employee", joined_on=date(2026, 10, 1))
-        from apps.payroll.staff import staff_rows
+        self.assertContains(self.client.get("/payroll/staff/?month=2026-11"), "役職")
+        self.client.post("/payroll/staff/?month=2026-11", {
+            f"role_{e.pk}": "leader", f"count_{e.pk}": "85", f"days_{e.pk}": "22", f"rent_amount_{e.pk}": "90,000",
+            f"car_{e.pk}": "1", f"sauna_{e.pk}": "5000", f"chk_base_{e.pk}": "1",
+            f"role_{new.pk}": "member", f"prorate_{new.pk}": "1", f"prorate_days_{new.pk}": "11"})
         rows = {r["member"]: r for r in staff_rows(NOV)}
-        self.assertEqual(rows[e]["parts"]["base"], 280000)   # 3か月目から28万円
-        self.assertEqual(rows[new]["parts"]["base"], 250000)  # 入社2か月目は25万円
-        page = self.client.get("/payroll/staff/?month=2026-11")
-        self.assertContains(page, "車手当")
-        before = month_totals(NOV)["payments"]
-        self.client.post("/payroll/staff/?month=2026-11", {f"base_{e.pk}": "250,000", f"car_{e.pk}": "20,000",
-                                                           f"rent_{e.pk}": "10000", f"chk_car_{e.pk}": "1",
-                                                           f"base_{new.pk}": "250000"})
-        rows = {r["member"]: r for r in staff_rows(NOV)}
-        self.assertTrue(rows[e]["base_ng"])  # 3か月目なのに25万円 → 注意を出す
+        p = rows[e]["parts"]
+        self.assertEqual((p["base"], p["position"], p["incentive"], p["rent"], p["car"], p["sauna"]),
+                         (280000, 30000, 50000, 30000, 20000, 5000))  # 3か月目以降28万・リーダー3万・80件台5万・家賃1/3
+        self.assertEqual(rows[e]["salary"], 280000 + 30000 + 50000 + 30000 + 20000 + 5000)
         self.assertEqual(rows[e]["checked"], 1)
+        self.assertEqual(rows[new]["parts"]["base"], 250000 * 11 // 22)  # 2か月目25万を日割り
+        before = month_totals(NOV)["payments"]
         cat = ExpenseCategory.objects.get(code="transport")
         importer.import_line_text("架空社員 12,345", category=cat, target_month=NOV)
-        from apps.expenses.models import ExpenseRecord
         importer.approve(list(ExpenseRecord.objects.filter(auto_member=e)), confirm_soft_issues=True)
-        self.assertEqual(month_totals(NOV)["payments"] - before, (250000 + 20000 + 10000 - 280000) + 12345)
-        row = next(r for r in staff_rows(NOV) if r["member"] == e)
-        self.assertEqual((row["salary"], row["transport"], row["total"]), (280000, 12345, 292345))
+        self.assertEqual(month_totals(NOV)["payments"] - before, 12345)
         self.assertFalse(PayrollStatement.objects.filter(member=e).exists())  # 明細は作らない
-        self.assertContains(self.client.get("/payments/?month=2026-11"), "正社員給与")
-
 
 class TransportNoSubtractTests(TableScreenshotTests):
     def test_member_without_deduction_gets_full_transport(self):

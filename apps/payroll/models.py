@@ -575,10 +575,21 @@ class EmployeePay(models.Model):
     position = models.PositiveIntegerField("役職手当", default=0)
     incentive = models.PositiveIntegerField("インセンティブ", default=0)
     rent = models.PositiveIntegerField("家賃補助", default=0)
+    sauna = models.PositiveIntegerField("サウナ手当", default=0)
+    book = models.PositiveIntegerField("本の手当", default=0)
+    adjust = models.IntegerField("調整（その他）", default=0)
+    # 計算のもとの数字（入れると上の金額を自動で計算する）
+    count = models.PositiveIntegerField("獲得件数（有効件数）", null=True, blank=True)
+    days = models.DecimalField("出勤日数", max_digits=4, decimal_places=1, null=True, blank=True)
+    role = models.CharField("役職", max_length=16, blank=True, default="member")
+    has_car = models.BooleanField("自家用車を使う", default=False)
+    rent_amount = models.PositiveIntegerField("家賃（月額）", default=0)
+    prorate_days = models.DecimalField("日割りの稼働日数（営業に出るまで）", max_digits=4, decimal_places=1, null=True, blank=True)
     checks = models.JSONField("確認チェック", default=dict, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
-    PARTS = (("base", "基本給"), ("car", "車手当"), ("position", "役職手当"), ("incentive", "インセンティブ"), ("rent", "家賃補助"))
+    PARTS = (("base", "基本給"), ("position", "役職手当"), ("incentive", "インセンティブ"), ("rent", "家賃補助"),
+             ("car", "車手当"), ("sauna", "サウナ手当"), ("book", "本の手当"))
 
     class Meta:
         verbose_name = "正社員の給与"

@@ -725,3 +725,9 @@ details.step.done:not([open]){padding-top:10px;padding-bottom:10px}
 .pay-file{color:var(--primary-dark)}
 .unit-input{width:90px;text-align:right}
 .unit-input.is-manual{border-color:var(--warn);background:var(--warn-weak);font-weight:700}
+.staff-inputs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 10px;margin:6px 0}
+.staff-inputs>label{display:flex;flex-direction:column;gap:3px;font-size:13px;font-weight:600}
+.staff-inputs>label small{display:block;font-weight:400;color:var(--muted);font-size:11px}
+.staff-inputs>label.check{flex-direction:row;align-items:center;grid-column:1/-1;font-weight:600}
+.staff-breakdown li{grid-template-columns:1fr auto}
+.staff-breakdown .amt{text-align:right;font-variant-numeric:tabular-nums}

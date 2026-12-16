@@ -2041,23 +2041,31 @@ def staff(request):
         with transaction.atomic():
             for r in staff_svc.staff_rows(month):
                 m = r["member"]
-                if f"base_{m.pk}" not in request.POST:
+                if f"role_{m.pk}" not in request.POST:
                     continue
-                parts = {}
-                for k, label in staff_svc.PARTS:
-                    raw = (request.POST.get(f"{k}_{m.pk}") or "").replace(",", "").replace("円", "").strip()
-                    v = _int_or_none(raw) if raw else 0
-                    if v is None or v < 0:
-                        bad.append(f"{m.name}の{label}")
-                        v = r["parts"][k]
-                    parts[k] = v
-                checks = {k: True for k, _ in staff_svc.PARTS if request.POST.get(f"chk_{k}_{m.pk}")}
+                P_ = request.POST
+
+                def num(key, cast=int, allow_blank=True):
+                    raw = (P_.get(f"{key}_{m.pk}") or "").replace(",", "").replace("円", "").replace("件", "").replace("日", "").strip()
+                    if raw == "":
+                        return None if allow_blank else 0
+                    try:
+                        v = cast(raw)
+                    except (ValueError, InvalidOperation):
+                        bad.append(f"{m.name}の{key}")
+                        return None
+                    return v
+
+                inp = {"count": num("count"), "days": num("days", Decimal), "role": P_.get(f"role_{m.pk}") or "member",
+                       "has_car": bool(P_.get(f"car_{m.pk}")), "rent_amount": num("rent_amount") or 0,
+                       "sauna": num("sauna") or 0, "book": num("book") or 0, "adjust": num("adjust") or 0,
+                       "prorate_days": num("prorate_days", Decimal) if P_.get(f"prorate_{m.pk}") else None}
+                checks = {k: True for k, _ in staff_svc.PARTS if P_.get(f"chk_{k}_{m.pk}")}
                 old = EmployeePay.objects.filter(member=m, month=month).first()
-                before = {k: getattr(old, k) for k, _ in staff_svc.PARTS} if old else None
-                EmployeePay.objects.update_or_create(member=m, month=month,
-                                                     defaults={**parts, "salary": sum(parts.values()), "checks": checks})
-                if before != parts:
-                    audit.log("payroll.employee_pay", target=m, before=before, after={"month": month, **parts}, user=request.user)
+                before = {"給与": old.salary} if old else None
+                sp = staff_svc.save_row(m, month, inp, checks)
+                if not old or old.salary != sp.salary:
+                    audit.log("payroll.employee_pay", target=m, before=before, after={"month": month, "給与": sp.salary}, user=request.user)
                 n += 1
         for name in bad:
             messages.error(request, f"{name}：金額を数字で入れてください。")
@@ -2065,6 +2073,7 @@ def staff(request):
         return redirect(f"/payroll/staff/?month={month:%Y-%m}")
     rows = staff_svc.staff_rows(month)
     return render(request, "payroll/staff.html", {
-        **month_context(month), "rows": rows, "total": sum(r["total"] for r in rows),
+        **month_context(month), "rows": rows, "total": sum(r["total"] for r in rows), "roles": staff_svc.ROLES,
+        "prev": prev_month(month),
         "unsaved": sum(1 for r in rows if not r["saved"]), "open": sum(r["open"] for r in rows),
     })
