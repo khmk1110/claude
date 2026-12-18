@@ -2036,12 +2036,29 @@ def staff(request):
     from .models import EmployeePay
 
     month = month_from_request(request)
+    if request.method == "POST" and request.POST.get("officer_toggle"):
+        pk_, _, on = request.POST["officer_toggle"].partition(":")
+        m = get_object_or_404(Member, pk=pk_, employment_type=EmploymentType.EMPLOYEE)
+        m.is_officer = on == "1"
+        m.save(update_fields=["is_officer"])
+        audit.log("members.officer", target=m, after={"役員": m.is_officer}, user=request.user)
+        messages.success(request, f"{m.name}さんを{'役員（固定額）' if m.is_officer else '制度で自動計算'}にしました。")
+        return redirect(f"/payroll/staff/?month={month:%Y-%m}")
     if request.method == "POST":
         n, bad = 0, []
         with transaction.atomic():
             for r in staff_svc.staff_rows(month):
                 m = r["member"]
-                if f"role_{m.pk}" not in request.POST:
+                if r.get("officer") and f"fixed_{m.pk}" in request.POST:
+                    raw = (request.POST.get(f"fixed_{m.pk}") or "").replace(",", "").replace("円", "").strip()
+                    fixed = _int_or_none(raw) if raw else 0
+                    if fixed is None or fixed < 0:
+                        bad.append(f"{m.name}の役員報酬")
+                        continue
+                    staff_svc.save_officer(m, month, fixed, {"base": True} if request.POST.get(f"chk_base_{m.pk}") else {})
+                    n += 1
+                    continue
+                if f"count_{m.pk}" not in request.POST:
                     continue
                 P_ = request.POST
 
@@ -2056,8 +2073,7 @@ def staff(request):
                         return None
                     return v
 
-                inp = {"count": num("count"), "days": num("days", Decimal), "role": P_.get(f"role_{m.pk}") or "member",
-                       "has_car": bool(P_.get(f"car_{m.pk}")), "rent_amount": num("rent_amount") or 0,
+                inp = {"count": num("count"), "days": num("days", Decimal),
                        "sauna": num("sauna") or 0, "book": num("book") or 0, "adjust": num("adjust") or 0,
                        "prorate_days": num("prorate_days", Decimal) if P_.get(f"prorate_{m.pk}") else None}
                 checks = {k: True for k, _ in staff_svc.PARTS if P_.get(f"chk_{k}_{m.pk}")}

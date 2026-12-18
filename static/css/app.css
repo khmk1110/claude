@@ -731,3 +731,8 @@ details.step.done:not([open]){padding-top:10px;padding-bottom:10px}
 .staff-inputs>label.check{flex-direction:row;align-items:center;grid-column:1/-1;font-weight:600}
 .staff-breakdown li{grid-template-columns:1fr auto}
 .staff-breakdown .amt{text-align:right;font-variant-numeric:tabular-nums}
+.seg{display:flex;gap:6px;overflow-x:auto;margin:6px 0 10px;padding-bottom:2px}
+.seg a{white-space:nowrap;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--fg);text-decoration:none;font-size:13px}
+.seg a.on{background:var(--primary);border-color:var(--primary);color:#fff;font-weight:700}
+.emp-head{margin:14px 0 4px;padding-top:10px;border-top:1px solid var(--line)}
+.staff-master{margin:0 0 6px;color:var(--muted)}

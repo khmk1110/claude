@@ -12,7 +12,8 @@ class MemberForm(forms.ModelForm):
     class Meta:
         model = Member
         fields = ["name", "name_kana", "short_name", "employment_type", "joined_on", "shift_input_mode",
-                  "paid_leave_target", "status", "retired_on", "note"]
+                  "paid_leave_target", "is_officer", "role", "has_car", "rent_amount",
+                  "status", "retired_on", "note"]
         widgets = {"joined_on": forms.DateInput(attrs={"type": "date"}), "retired_on": forms.DateInput(attrs={"type": "date"}),
                    "note": forms.Textarea(attrs={"rows": 2})}
         help_texts = {"short_name": "シフト表で短く表示したいとき（空欄なら氏名）",
@@ -22,8 +23,16 @@ class MemberForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["shift_input_mode"].required = False  # 未選択なら「出勤日」
+        self.fields["role"].required = False  # 正社員以外は使わない（空ならメンバー）
+        self.fields["rent_amount"].required = False
         if self.instance.pk:
             self.fields["aliases"].initial = "\n".join(self.instance.aliases.values_list("alias", flat=True))
+
+    def clean_role(self):
+        return self.cleaned_data.get("role") or "member"
+
+    def clean_rent_amount(self):
+        return self.cleaned_data.get("rent_amount") or 0
 
     def clean_shift_input_mode(self):
         return self.cleaned_data.get("shift_input_mode") or "work"

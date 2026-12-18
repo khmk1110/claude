@@ -86,15 +86,11 @@ def default_inputs(member, month):
 
     from . import calc
 
-    last = EmployeePay.objects.filter(member=member, month__lt=month).order_by("-month").first()
     pm = prev_month(month)
     days, _ = attendance.actual_attendance_days(member, pm)
     return {
         "count": calc.sales_total(member, pm, SalesCount.Kind.ACQUIRED),
         "days": days,
-        "role": last.role if last else "member",
-        "has_car": last.has_car if last else False,
-        "rent_amount": last.rent_amount if last else 0,
         "sauna": 0, "book": 0, "adjust": 0, "prorate_days": None,
     }
 
@@ -116,27 +112,33 @@ def compute(member, month, inp) -> tuple[dict, dict]:
         full = base
         base = int(Decimal(full) * Decimal(inp["prorate_days"]) / Decimal(std))
         notes["base"] = f"日割り {full:,}円 × {inp['prorate_days']}日 ÷ {std}日（営業に出るまで）"
-    count = inp.get("count")
-    rent, notes["rent"] = rent_for(count, inp.get("rent_amount") or 0, inp.get("days"))
+    count, days = inp.get("count"), inp.get("days")
+    role, has_car, rent_amount = member.role or "member", member.has_car, member.rent_amount  # メンバー情報から
+    # 手当（役職・家賃補助・車）は出勤22日以上が条件
+    days_ok = days is not None and Decimal(days) >= RENT_MIN_DAYS
+    short = "出勤日数が未入力" if days is None else f"出勤{Decimal(days).normalize()}日（22日以上が条件）"
+    rent, notes["rent"] = rent_for(count, rent_amount, days) if days_ok else (0, f"{short}のためなし" if rent_amount else "家賃が未入力（メンバー情報）")
+    position = ROLE_AMOUNT.get(role, 0)
+    car = CAR_ALLOWANCE if has_car else 0
     parts = {
         "base": base,
-        "position": ROLE_AMOUNT.get(inp.get("role") or "member", 0),
+        "position": position if days_ok else 0,
         "incentive": incentive_for(count),
         "rent": rent,
-        "car": CAR_ALLOWANCE if inp.get("has_car") else 0,
+        "car": car if days_ok else 0,
         "sauna": inp.get("sauna") or 0,
         "book": inp.get("book") or 0,
     }
-    notes["position"] = ROLE_LABEL.get(inp.get("role") or "member", "メンバー")
-    notes["incentive"] = f"獲得 {count}件" if count is not None else "獲得件数が未入力"
-    notes["car"] = "自家用車を使う（月2万円）" if inp.get("has_car") else "自家用車なし"
+    notes["position"] = ROLE_LABEL.get(role, "メンバー") + ("" if days_ok or not position else f"・{short}のためなし")
+    notes["incentive"] = f"前月の獲得 {count}件" if count is not None else "獲得件数が未入力"
+    notes["car"] = ("自家用車（月2万円）" + ("" if days_ok else f"・{short}のためなし")) if has_car else "自家用車なし（メンバー情報）"
     notes["sauna"] = notes["book"] = "社内規定の金額を入れる"
     return parts, notes
 
 
 def _inputs_of(sp: EmployeePay) -> dict:
-    return {"count": sp.count, "days": sp.days, "role": sp.role, "has_car": sp.has_car, "rent_amount": sp.rent_amount,
-            "sauna": sp.sauna, "book": sp.book, "adjust": sp.adjust, "prorate_days": sp.prorate_days}
+    return {"count": sp.count, "days": sp.days, "sauna": sp.sauna, "book": sp.book, "adjust": sp.adjust,
+            "prorate_days": sp.prorate_days}
 
 
 def staff_rows(month):
@@ -161,6 +163,18 @@ def staff_rows(month):
     for m in Member.objects.filter(pk__in=ids).order_by("display_order", "id"):
         e = exp.get(m.pk, {"transport": 0, "other": 0, "open": 0})
         sp = saved.get(m.pk)
+        if m.is_officer:
+            # 役員：制度の自動計算はしない。決まった額（役員報酬）を入れるだけ（前の月を引き継ぐ）
+            last = sp or EmployeePay.objects.filter(member=m, month__lt=month).order_by("-month").first()
+            fixed = last.base if last else 0
+            checks = (sp.checks or {}) if sp else {}
+            items = [{"key": "base", "label": "役員報酬（固定）", "value": fixed, "note": "役員のため自動計算なし",
+                      "checked": bool(checks.get("base"))}]
+            rows.append({"member": m, "officer": True, "inp": {"fixed": fixed}, "parts": {"base": fixed}, "items": items,
+                         "salary": fixed, "saved": bool(sp), "src": "", "month_no": None, "expected_base": None,
+                         "base_ng": False, "checked": items[0]["checked"] * 1, "check_total": 1,
+                         **e, "total": fixed + e["transport"] + e["other"]})
+            continue
         inp = _inputs_of(sp) if sp else default_inputs(m, month)
         parts, notes = compute(m, month, inp)
         checks = (sp.checks or {}) if sp else {}
@@ -175,13 +189,20 @@ def staff_rows(month):
     return rows
 
 
+def save_officer(member, month, fixed: int, checks: dict) -> EmployeePay:
+    sp, _ = EmployeePay.objects.update_or_create(member=member, month=month, defaults={
+        "base": fixed, "position": 0, "incentive": 0, "rent": 0, "car": 0, "sauna": 0, "book": 0, "adjust": 0,
+        "salary": fixed, "role": "member", "checks": checks})
+    return sp
+
+
 def save_row(member, month, inp: dict, checks: dict) -> EmployeePay:
     parts, _ = compute(member, month, inp)
     salary = sum(parts.values()) + (inp.get("adjust") or 0)
     sp, _ = EmployeePay.objects.update_or_create(member=member, month=month, defaults={
         **parts, "salary": max(salary, 0), "adjust": inp.get("adjust") or 0, "count": inp.get("count"),
-        "days": inp.get("days"), "role": inp.get("role") or "member", "has_car": bool(inp.get("has_car")),
-        "rent_amount": inp.get("rent_amount") or 0, "prorate_days": inp.get("prorate_days"), "checks": checks})
+        "days": inp.get("days"), "role": member.role or "member", "has_car": member.has_car,  # 保存した時点のメンバー情報を記録
+        "rent_amount": member.rent_amount, "prorate_days": inp.get("prorate_days"), "checks": checks})
     return sp
 
 

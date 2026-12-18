@@ -51,6 +51,13 @@ class Member(models.Model):
         help_text="空欄なら雇用区分の初期値（正社員22日・個人事業主20日）",
     )
     paid_leave_target = models.BooleanField("有給管理の対象", default=False)
+    is_officer = models.BooleanField("役員（正社員の給与を自動計算しない・固定額）", default=False)
+    # 正社員の給与のもとになる情報（給与の画面ではなく、ここで入れておく）
+    ROLE_CHOICES = (("member", "メンバー（0円）"), ("sub_leader", "サブリーダー（1万円）"), ("leader", "リーダー（3万円）"),
+                    ("chief", "主任（5万円）"), ("general_chief", "統括主任（8万円）"), ("manager", "部長（10万円）"))
+    role = models.CharField("役職", max_length=16, choices=ROLE_CHOICES, default="member")
+    has_car = models.BooleanField("自家用車を使う（車手当 月2万円）", default=False)
+    rent_amount = models.PositiveIntegerField("家賃（月額・家賃補助の計算用）", default=0)
     status = models.CharField("在籍状況", max_length=16, choices=Status.choices, default=Status.ACTIVE)
     retired_on = models.DateField("退職日", null=True, blank=True)
     display_order = models.PositiveIntegerField("並び順", default=0, help_text="0 なら追加した順で一番最後に並ぶ")

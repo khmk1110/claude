@@ -1130,11 +1130,12 @@ class StaffPayTests(TableScreenshotTests):
 
         e = Member.objects.create(name="架空 社員", employment_type="employee", joined_on=date(2025, 1, 1))
         new = Member.objects.create(name="架空 新人", employment_type="employee", joined_on=date(2026, 10, 1))
-        self.assertContains(self.client.get("/payroll/staff/?month=2026-11"), "役職")
+        self.assertContains(self.client.get("/payroll/staff/?month=2026-11"), "メンバー情報で変える")
+        e.role, e.has_car, e.rent_amount = "leader", True, 90000  # 役職・車・家賃はメンバー情報で入れる
+        e.save()
         self.client.post("/payroll/staff/?month=2026-11", {
-            f"role_{e.pk}": "leader", f"count_{e.pk}": "85", f"days_{e.pk}": "22", f"rent_amount_{e.pk}": "90,000",
-            f"car_{e.pk}": "1", f"sauna_{e.pk}": "5000", f"chk_base_{e.pk}": "1",
-            f"role_{new.pk}": "member", f"prorate_{new.pk}": "1", f"prorate_days_{new.pk}": "11"})
+            f"count_{e.pk}": "85", f"days_{e.pk}": "22", f"sauna_{e.pk}": "5000", f"chk_base_{e.pk}": "1",
+            f"count_{new.pk}": "", f"prorate_{new.pk}": "1", f"prorate_days_{new.pk}": "11"})
         rows = {r["member"]: r for r in staff_rows(NOV)}
         p = rows[e]["parts"]
         self.assertEqual((p["base"], p["position"], p["incentive"], p["rent"], p["car"], p["sauna"]),
@@ -1142,6 +1143,11 @@ class StaffPayTests(TableScreenshotTests):
         self.assertEqual(rows[e]["salary"], 280000 + 30000 + 50000 + 30000 + 20000 + 5000)
         self.assertEqual(rows[e]["checked"], 1)
         self.assertEqual(rows[new]["parts"]["base"], 250000 * 11 // 22)  # 2か月目25万を日割り
+        # 出勤22日未満は手当（役職・家賃補助・車）が付かない。インセンティブは件数だけで決まる
+        self.client.post("/payroll/staff/?month=2026-11", {f"count_{e.pk}": "85", f"days_{e.pk}": "21"})
+        p = {r["member"]: r for r in staff_rows(NOV)}[e]["parts"]
+        self.assertEqual((p["position"], p["rent"], p["car"], p["incentive"]), (0, 0, 0, 50000))
+        self.client.post("/payroll/staff/?month=2026-11", {f"count_{e.pk}": "85", f"days_{e.pk}": "22", f"sauna_{e.pk}": "5000"})
         before = month_totals(NOV)["payments"]
         cat = ExpenseCategory.objects.get(code="transport")
         importer.import_line_text("架空社員 12,345", category=cat, target_month=NOV)
@@ -1605,3 +1611,32 @@ class AgencyTests(TableScreenshotTests):
         self.assertEqual(st.net_amount, 200000)
         self.assertNotContains(self.client.get("/payroll/?month=2026-11&step=1"), "獲得件数が入っていない人")
         self.assertContains(self.client.get("/members/?emp=agency"), "架空 代理店")
+
+
+class OfficerStaffTests(TableScreenshotTests):
+    def test_officer_fixed_pay_without_rules(self):
+        from apps.members.models import Member
+        from apps.payroll.staff import staff_rows
+
+        o = Member.objects.create(name="架空 役員", employment_type="employee", joined_on=date(2025, 1, 1))
+        self.client.post("/payroll/staff/?month=2026-11", {"officer_toggle": f"{o.pk}:1"})
+        o.refresh_from_db()
+        self.assertTrue(o.is_officer)
+        self.client.post("/payroll/staff/?month=2026-11", {f"fixed_{o.pk}": "500,000"})
+        row = next(r for r in staff_rows(NOV) if r["member"] == o)
+        self.assertEqual((row["salary"], row["parts"]), (500000, {"base": 500000}))  # インセンティブ・手当は付けない
+        self.assertEqual(next(r for r in staff_rows(date(2026, 12, 1)) if r["member"] == o)["salary"], 500000)  # 次の月も引き継ぐ
+
+
+
+class MemberEmployeeInfoTests(TableScreenshotTests):
+    def test_member_page_has_employee_info_and_type_tabs(self):
+        from apps.members.models import Member
+
+        e = Member.objects.create(name="架空 社員", employment_type="employee")
+        page = self.client.get(f"/members/{e.pk}/edit/")
+        self.assertContains(page, "役職")
+        self.assertContains(page, "自家用車を使う")
+        lst = self.client.get("/members/?type=employee")
+        self.assertContains(lst, "架空 社員")
+        self.assertNotContains(lst, "大石 一郎")  # 区分ごとに分けて表示
