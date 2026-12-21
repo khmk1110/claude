@@ -736,3 +736,5 @@ details.step.done:not([open]){padding-top:10px;padding-bottom:10px}
 .seg a.on{background:var(--primary);border-color:var(--primary);color:#fff;font-weight:700}
 .emp-head{margin:14px 0 4px;padding-top:10px;border-top:1px solid var(--line)}
 .staff-master{margin:0 0 6px;color:var(--muted)}
+.setup-steps{padding-left:1.4em;line-height:1.8}
+.setup-steps li{margin-bottom:6px}

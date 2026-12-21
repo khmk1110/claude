@@ -27,7 +27,8 @@
       <label class="fix-field"><span>何月分の支払いか</span><input type="month" name="month" value="{{ month_param }}"></label>
     </div>
     <input type="hidden" name="monthly_shown" value="1">
-    <label class="check" style="margin:12px 0"><input type="checkbox" name="monthly" value="1" {% if is_monthly %}checked{% endif %}> 毎月払う（家賃など。来月から「毎月の支払いを入れる」で自動）</label>
+    <label class="check" style="margin:12px 0 4px"><input type="checkbox" name="monthly" value="1" {% if is_monthly %}checked{% endif %}> 毎月同じ金額で払う（家賃など。「毎月の支払いを入れる」で入る）</label>
+    <label class="check" style="margin:4px 0 12px"><input type="checkbox" name="monthly_variable" value="1" {% if is_monthly_variable %}checked{% endif %}> 毎月「確認待ち」に自動で出す・金額は毎回入れる（パスワード付きの請求書など）</label>
     <div class="form-row"><button class="btn btn-primary" type="submit">保存</button>
       {% if p.pk and p.status != "paid" %}<button class="btn" type="submit" name="action" value="delete" formnovalidate onclick="return confirm('この支払いを消しますか？')">削除</button>{% endif %}</div>
   </form>

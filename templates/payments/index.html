@@ -57,6 +57,7 @@
   <ul class="plist">{% for c, v in by_cat %}<li class="prow"><div class="pmain">{{ c }}</div><div class="pamt">{{ v|intcomma }}<small>円</small></div></li>{% endfor %}</ul>
 </details>
 {% endif %}
+<p style="margin:14px 0 0"><a href="{% url 'payments:mail_setup' %}">📧 メールの請求書を自動で取り込む ›</a></p>
 <details class="more" style="margin-top:10px"><summary>ほかの入れ方・保存</summary>
   <form method="post" action="{% url 'payments:text_import' %}?month={{ month_param }}" style="margin-top:10px">{% csrf_token %}
     <textarea name="text" rows="4" style="width:100%" placeholder="文で入れる（1行に1件）&#10;家賃 30,000円 支払い済&#10;返済 30万"></textarea>

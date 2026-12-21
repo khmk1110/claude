@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}メールの請求書を自動で取り込む{% endblock %}
+{% block topbar %}会社の支払い{% endblock %}
+{% block content %}
+<div class="page-head"><div><p class="eyebrow"><a href="{% url 'payments:index' %}">← 会社の支払い</a></p><h1>メールの請求書を自動で取り込む</h1></div></div>
+
+<div class="card">
+  <p>件名か本文に「請求書」があるメールの <b>PDF・画像の添付</b>（添付がなければ本文）を、1時間ごとに「確認待ち」へ入れます。中身を確かめて保存するだけです。</p>
+  <p class="small muted">パスワード付きのPDFは読めないので、「パスワード付きのPDFです」と出ます。そのメールだけ開いて金額を入れてください。</p>
+</div>
+
+<h2>最初の1回だけ（10分ほど）</h2>
+<ol class="setup-steps">
+  <li>パソコンで <b>Gmail を使っている Google アカウント</b> にログインして <a href="https://script.google.com/" target="_blank" rel="noopener">script.google.com</a> を開き、「新しいプロジェクト」を押す</li>
+  <li>最初からある文字をすべて消して、下の「スクリプト」を<b>そのまま貼り付け</b>て保存（💾）</li>
+  <li>上の関数の選択で <b>setup</b> を選んで「実行」→ 許可の画面が出たら、自分のアカウントを選んで「許可」<br>
+    <span class="small muted">「このアプリは確認されていません」と出たら「詳細」→「（安全ではないページ）に移動」。自分で作ったスクリプトなので大丈夫です。</span></li>
+  <li>これで完了。以後は1時間ごとに自動で動きます</li>
+</ol>
+<p class="small muted">会社のメール（独自ドメイン）を使い始めたら、そのアカウントでも同じ手順をもう一度行えば、両方から取り込めます。</p>
+
+<h2>スクリプト</h2>
+<div class="card">
+  <textarea id="gs" rows="14" readonly style="width:100%;font-family:monospace;font-size:12px">{{ script }}</textarea>
+  <div class="form-row"><button type="button" class="btn btn-primary" onclick="var t=document.getElementById('gs');t.select();navigator.clipboard&&navigator.clipboard.writeText(t.value).then(()=>{this.textContent='コピーしました'})">スクリプトをコピー</button></div>
+  <p class="small muted">スクリプトには、このシステムへ送るための合言葉が入っています。ほかの人に見せないでください。</p>
+  <form method="post" onsubmit="return confirm('合言葉を作り直すと、今のスクリプトは使えなくなります。よろしいですか？')">{% csrf_token %}
+    <input type="hidden" name="action" value="reset"><button class="linkbtn small" type="submit">合言葉を作り直す（漏れたかもしれない時）</button></form>
+</div>
+
+<h2>最近メールから入った請求書</h2>
+<ul class="mlist">{% for p in recent %}<li><a class="mrow" href="{% url 'payments:edit' p.pk %}"><span class="mmain"><b>{{ p.payee_name|default:"（読み取り中・確認待ち）" }}</b><span class="small muted">{{ p.memo }}・{{ p.created_at|date:"n/j H:i" }}</span></span><span class="chev">›</span></a></li>
+{% empty %}<li class="muted" style="padding:8px">まだありません。</li>{% endfor %}</ul>
+{% endblock %}

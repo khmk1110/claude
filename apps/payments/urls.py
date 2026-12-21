@@ -27,4 +27,5 @@ urlpatterns = [
     path("sales/<int:pk>/", views.sale_edit, name="sale_edit"),
     path("sales/<int:pk>/received/", views.sale_toggle, name="sale_toggle"),
     path("year/", views.yearly, name="yearly"),
+    path("mail/", views.mail_setup, name="mail_setup"),
 ]

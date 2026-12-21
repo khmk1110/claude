@@ -339,3 +339,62 @@ class QuickEditTests(TestCase):
         payee.refresh_from_db()
         self.assertEqual((p.amount, p.bank, p.status), (2500, "架空銀行 本店 普通 1111111", Payment.Status.PAID))
         self.assertEqual(payee.bank, "架空銀行 本店 普通 1111111")  # 次回から自動で入る
+
+
+@override_settings(OCR_IN_BACKGROUND=False)
+class MailInboxTests(TestCase):
+    """メールで届いた請求書を「確認待ち」に入れる。合言葉が合う時だけ・同じものは二重に入れない。"""
+
+    def post(self, payload, token=None):
+        import json
+
+        from .inbox import get_token
+
+        return self.client.post("/inbox/invoices/", data=json.dumps(payload), content_type="application/json",
+                                HTTP_X_INBOX_TOKEN=token if token is not None else get_token(create=True))
+
+    def test_token_required_and_body_only_mail(self):
+        self.assertEqual(self.post({"message_id": "m1"}, token="wrong").status_code, 403)
+        body = "請求書\\n架空商事株式会社\\nご請求金額 ¥55,000\\nお支払期限 2026年12月25日"
+        r = self.post({"message_id": "m1", "subject": "12月分 請求書", "from": "架空商事 <a@example.com>", "body": body})
+        self.assertEqual(r.json()["created"], 1)
+        self.assertEqual(self.post({"message_id": "m1", "subject": "12月分 請求書", "body": body}).json()["created"], 0)  # 二重に入れない
+        p = Payment.objects.get(source_key="mail:m1:body")
+        self.assertEqual((p.status, p.amount), ("draft", 55000))
+
+    def test_encrypted_pdf_goes_to_monthly_reminder(self):
+        import base64
+
+        from django.utils import timezone
+
+        from .views import ensure_monthly_reminders
+
+        payee = Payee.objects.create(name="株式会社ゼット", monthly=True, monthly_variable=True)
+        month = timezone.localdate().replace(day=1)
+        self.assertEqual(ensure_monthly_reminders(month), 1)
+        self.assertEqual(ensure_monthly_reminders(month), 0)  # 1か月に1つだけ
+        pdf = b"%PDF-1.4\\n1 0 obj<</Encrypt 2 0 R>>endobj\\n%%EOF"
+        r = self.post({"message_id": "m2", "subject": "請求書のご送付", "from": "ゼット 管理部 <z@example.com>",
+                       "attachments": [{"name": "invoice.pdf", "data": base64.b64encode(pdf).decode()}]})
+        self.assertEqual(r.json()["created"], 1)
+        ps = list(Payment.objects.filter(payee=payee, month=month))
+        self.assertEqual(len(ps), 1)  # 毎月出しているものに請求書を付ける（増やさない）
+        self.assertIn("パスワード付き", ps[0].error_message)
+        self.assertEqual(ps[0].payee_name, "株式会社ゼット")
+
+
+class MailSetupPageTests(TestCase):
+    def test_setup_page_shows_script_with_token(self):
+        from apps.accounts import stepup
+        from apps.accounts.models import User
+
+        from .inbox import get_token
+
+        u = User.objects.create_user("o", password="x-pass-12345", role=User.Role.OWNER)
+        stepup.set_password("payroll", "pay-pass")
+        self.client.force_login(u)
+        self.client.post("/stepup/payroll/", {"password": "pay-pass"})
+        page = self.client.get("/payments/mail/")
+        self.assertContains(page, "sendInvoices")
+        self.assertContains(page, get_token())
+        self.assertContains(page, "/inbox/invoices/")

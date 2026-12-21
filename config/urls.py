@@ -1,5 +1,6 @@
 from django.contrib import admin
 from django.contrib.auth import views as auth_views
+from apps.payments import inbox as payments_inbox
 from django.urls import include, path
 
 from apps.accounts import views as account_views
@@ -26,6 +27,7 @@ urlpatterns = [
     path("expenses/", include("apps.expenses.urls")),
     path("payments/", include("apps.payments.urls")),
     # 給与の画面から経費を扱う入口（給与のパスワードで守る。中身は経費の画面と同じ）
+    path("inbox/invoices/", payments_inbox.receive, name="invoice_inbox"),
     path("payroll/expenses/", include(("apps.expenses.urls", "expenses"), namespace="payroll_expenses")),
     path("admin/", admin.site.urls),
 ]

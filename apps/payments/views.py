@@ -12,6 +12,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.db import close_old_connections, transaction
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
+from django.template.loader import render_to_string
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -68,6 +69,8 @@ def _read_invoice(pk: int) -> None:
     try:
         with p.file.open("rb") as fh:
             data = fh.read()
+        if (p.original_name or "").lower().endswith(".pdf") and b"/Encrypt" in data[:200000]:
+            raise ValueError("encrypted")  # パスワード付きPDFは読めない
         text = invoice.text_from_file(data, p.original_name or p.file.name)
         g = invoice.guess(text, own_company=settings.COMPANY_NAME, known_payees=list(Payee.objects.values_list("name", flat=True)),
                           today=timezone.localdate())
@@ -81,6 +84,8 @@ def _read_invoice(pk: int) -> None:
         p.error_message = "" if (g.amount and g.payee) else "読み取れなかった項目があります。確認して入力してください。"
     except Exception as e:  # noqa: BLE001
         p.status, p.error_message = P.DRAFT, f"読み取れませんでした（{type(e).__name__}）。手で入力してください。"
+        if (p.original_name or "").lower().endswith(".pdf") and b"/Encrypt" in (data if "data" in locals() else b""):
+            p.error_message = "パスワード付きのPDFです。メールのPDFを開いて、請求元・金額を入力してください。"
     p.save()
 
 
@@ -194,7 +199,8 @@ def index(request):
     by_cat: dict[str, int] = {}
     for p in unpaid + paid:
         by_cat[p.category or "未分類"] = by_cat.get(p.category or "未分類", 0) + (p.amount or 0)
-    monthly = Payee.objects.filter(monthly=True).exclude(payments__month=month)
+    ensure_monthly_reminders(month)
+    monthly = Payee.objects.filter(monthly=True, monthly_variable=False).exclude(payments__month=month)
     sr = staff_row(month)
     if pr:
         by_cat["給与"] = by_cat.get("給与", 0) + pr["amount"]
@@ -270,10 +276,13 @@ def edit(request, pk=None):
             payee, _ = Payee.objects.get_or_create(name=p.payee_name)
             payee.category = p.category or payee.category
             payee.bank = p.bank or payee.bank
-            if request.POST.get("monthly"):
-                payee.monthly, payee.monthly_amount = True, p.amount
+            if request.POST.get("monthly_variable"):
+                # 毎月この支払先を「確認待ち」に自動で出す。金額は毎回、請求書を見て入れる
+                payee.monthly, payee.monthly_variable, payee.monthly_amount = True, True, None
+            elif request.POST.get("monthly"):
+                payee.monthly, payee.monthly_variable, payee.monthly_amount = True, False, p.amount
             elif request.POST.get("monthly_shown"):
-                payee.monthly = False
+                payee.monthly, payee.monthly_variable = False, False
             payee.save()
             p.payee = payee
             p.save()
@@ -284,7 +293,8 @@ def edit(request, pk=None):
     return render(request, "payments/edit.html", {
         "p": p, "categories": CATEGORY_CHOICES, "payees": Payee.objects.all(),
         "month": p.month, "month_param": f"{p.month:%Y-%m}",
-        "is_monthly": bool(p.payee and p.payee.monthly),
+        "is_monthly": bool(p.payee and p.payee.monthly and not p.payee.monthly_variable),
+        "is_monthly_variable": bool(p.payee and p.payee.monthly_variable),
     })
 
 
@@ -324,13 +334,25 @@ def quick_edit(request, pk):
     return JsonResponse({"ok": True, "amount": p.amount})
 
 
+def ensure_monthly_reminders(month):
+    """「毎月出す・金額は毎回入れる」の支払先を、その月の「確認待ち」に自動で出す（今月以降だけ。入れ忘れ防止）。"""
+    if month < timezone.localdate().replace(day=1):
+        return 0
+    n = 0
+    for payee in Payee.objects.filter(monthly=True, monthly_variable=True).exclude(payments__month=month):
+        Payment.objects.create(month=month, payee=payee, payee_name=payee.name, category=payee.category, bank=payee.bank,
+                               status=P.DRAFT, error_message="毎月の請求書です。請求書を見て金額を入れてください。")
+        n += 1
+    return n
+
+
 @payments_view
 @require_POST
 def add_monthly(request):
     """毎月の支払い（家賃など）を、この月の分としてまとめて入れる。"""
     month = month_from_request(request)
     n = 0
-    for payee in Payee.objects.filter(monthly=True).exclude(payments__month=month):
+    for payee in Payee.objects.filter(monthly=True, monthly_variable=False).exclude(payments__month=month):
         Payment.objects.create(month=month, payee=payee, payee_name=payee.name, amount=payee.monthly_amount,
                                category=payee.category, bank=payee.bank, status=P.UNPAID, created_by=request.user)
         n += 1
@@ -719,3 +741,23 @@ def statement(request):
         **month_context(month), "tab": "list", "totals": month_totals(month), "sales": sales, "pays": pays, "pr": pr,
         "sr": staff_row(month),
     })
+
+
+@payments_view
+def mail_setup(request):
+    """メールの請求書を自動で取り込む設定（Gmail のスクリプトに貼る内容を出す）。"""
+    from . import inbox
+
+    if request.method == "POST" and request.POST.get("action") == "reset":
+        inbox.reset_token()
+        audit.log("payments.mail_token_reset", target_type="payments", target_id="inbox", user=request.user)
+        messages.success(request, "合言葉を作り直しました。Gmail のスクリプトも新しい内容に貼り替えてください。")
+        return redirect("payments:mail_setup")
+    token = inbox.get_token(create=True)
+    url = request.build_absolute_uri("/inbox/invoices/")
+    if url.startswith("http://") and not settings.DEBUG:
+        url = "https://" + url[len("http://"):]
+    script = render_to_string("payments/mail_script.gs", {"url": url, "token": token})
+    recent = Payment.objects.filter(source_key__startswith="mail:").order_by("-created_at")[:10]
+    return render(request, "payments/mail_setup.html", {"script": script, "recent": recent, "tab": "pay",
+                                                         **month_context(timezone.localdate().replace(day=1))})

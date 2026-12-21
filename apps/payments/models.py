@@ -19,6 +19,7 @@ class Payee(models.Model):
     bank = models.TextField("振込先（銀行・支店・口座）", blank=True)
     monthly = models.BooleanField("毎月の支払い", default=False)
     monthly_amount = models.IntegerField("毎月の金額", null=True, blank=True)
+    monthly_variable = models.BooleanField("毎月出す・金額は毎回入れる（パスワード付きの請求書など）", default=False)
     note = models.CharField("メモ", max_length=255, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -53,6 +54,7 @@ class Payment(models.Model):
     original_name = models.CharField("ファイル名", max_length=255, blank=True)
     ocr_text = models.TextField("読み取った文字", blank=True)
     error_message = models.CharField("エラー", max_length=255, blank=True)
+    source_key = models.CharField("取り込み元（メールなど・二重取り込み防止）", max_length=200, blank=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
 
