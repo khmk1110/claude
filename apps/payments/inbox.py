@@ -121,6 +121,10 @@ def receive(request):
         data = json.loads(request.body.decode("utf-8"))
     except (ValueError, UnicodeDecodeError):
         return JsonResponse({"detail": "bad json"}, status=400)
+    # 最後に届いた日時（設定の画面で「つながっているか」を見られるように）
+    SiteSetting.objects.update_or_create(key="invoice_inbox_last", defaults={"value": timezone.now().isoformat()})
+    if data.get("ping"):
+        return JsonResponse({"ok": True, "created": 0})
     msg_id = str(data.get("message_id", ""))[:80]
     subject = str(data.get("subject", ""))[:120]
     sender = str(data.get("from", ""))[:120]

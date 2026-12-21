@@ -62,9 +62,9 @@
 </details>
 {% endif %}
 <p style="margin:14px 0 0"><a href="{% url 'payments:mail_setup' %}">📧 メール自動取り込みの設定 ›</a></p>
-<details class="more" style="margin-top:10px"><summary>ほかの入れ方・保存</summary>
+<details class="more" style="margin-top:10px" {% if prefill %}open{% endif %}><summary>ほかの入れ方・保存</summary>
   <form method="post" action="{% url 'payments:text_import' %}?month={{ month_param }}" style="margin-top:10px">{% csrf_token %}
-    <textarea name="text" rows="4" style="width:100%" placeholder="文で入れる（1行に1件）&#10;事務所の家賃 50,000円 毎月&#10;備品 3,000円 支払い済"></textarea>
+    <textarea name="text" rows="4" style="width:100%" placeholder="文で入れる（1行に1件）&#10;事務所の家賃 50,000円 毎月&#10;備品 3,000円 支払い済">{{ prefill }}</textarea>
     <div class="form-row"><button class="btn" type="submit">文で取り込む</button></div>
   </form>
   <div class="form-row" style="margin-top:10px"><a class="btn" href="{% url 'payments:bulk' %}?month={{ month_param }}">✎ まとめて直す</a><a class="btn" href="?month={{ month_param }}&format=csv">CSVで保存</a></div>

@@ -515,3 +515,25 @@ class EditPageShowsDataTests(TestCase):
         self.assertContains(page, 'value="架空コンサル"')
         self.assertContains(page, 'value="20358"')
         self.assertContains(page, "架空銀行 本店")
+
+
+class InboxPingAndPrefillTests(TestCase):
+    def test_ping_records_last_contact_and_prefill(self):
+        import json
+
+        from apps.accounts import stepup
+        from apps.accounts.models import User
+        from apps.core.models import SiteSetting
+
+        from .inbox import get_token
+
+        r = self.client.post("/inbox/invoices/", data=json.dumps({"ping": True}), content_type="application/json",
+                             HTTP_X_INBOX_TOKEN=get_token(create=True))
+        self.assertEqual(r.json()["created"], 0)
+        self.assertTrue(SiteSetting.get("invoice_inbox_last"))
+        u = User.objects.create_user("o", password="x-pass-12345", role=User.Role.OWNER)
+        stepup.set_password("payroll", "pay-pass")
+        self.client.force_login(u)
+        self.client.post("/stepup/payroll/", {"password": "pay-pass"})
+        self.assertContains(self.client.get("/payments/mail/"), "つながっています")
+        self.assertContains(self.client.get("/payments/?add=架空家賃 1000円 毎月"), "架空家賃 1000円 毎月</textarea>")

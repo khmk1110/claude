@@ -9,12 +9,16 @@
   <p class="small muted">パスワード付きのPDFは読めないので、「パスワード付きのPDFです」と出ます。そのメールだけ開いて金額を入れてください。</p>
 </div>
 
+<div class="next-card {% if last_at %}is-done{% endif %}"><b>{% if last_at %}✓ つながっています{% else %}まだ届いていません{% endif %}</b>
+  <span>{% if last_at %}最後に届いた日時：{{ last_at|date:"n/j H:i" }}{% else %}下の手順のあと、スクリプトで「test」を実行すると、ここに日時が出ます{% endif %}</span></div>
+
 <h2>最初の1回だけ（10分ほど）</h2>
 <ol class="setup-steps">
   <li>パソコンで <b>Gmail を使っている Google アカウント</b> にログインして <a href="https://script.google.com/" target="_blank" rel="noopener">script.google.com</a> を開き、「新しいプロジェクト」を押す</li>
   <li>最初からある文字をすべて消して、下の「スクリプト」を<b>そのまま貼り付け</b>て保存（💾）</li>
   <li>上の関数の選択で <b>setup</b> を選んで「実行」→ 許可の画面が出たら、自分のアカウントを選んで「許可」<br>
     <span class="small muted">「このアプリは確認されていません」と出たら「詳細」→「（安全ではないページ）に移動」。自分で作ったスクリプトなので大丈夫です。</span></li>
+  <li>関数の選択で <b>test</b> を選んで「実行」→ この画面を開き直して「✓ つながっています」になればOK</li>
   <li>過去1か月分（35日）もまとめて入れる時は、関数の選択で <b>backfill</b> を選んで「実行」（一度だけ）</li>
   <li>これで完了。以後は1時間ごとに自動で動きます</li>
 </ol>

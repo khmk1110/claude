@@ -230,7 +230,9 @@ def index(request):
         by_cat["給与"] = by_cat.get("給与", 0) + pr["amount"]
     if sr:
         by_cat["給与"] = by_cat.get("給与", 0) + sr["amount"]
+    prefill = request.GET.get("add", "")[:2000]
     return render(request, "payments/index.html", {
+        "prefill": prefill,
         **month_context(month), "drafts": drafts, "unpaid": unpaid, "paid": paid, "total": total, "pr": pr, "sr": sr, "totals": totals,
         "tab": "pay", "unpaid_total": totals["unpaid"], "by_cat": sorted(by_cat.items(), key=lambda x: -x[1]),
         "monthly_missing": list(monthly), "processing": any(p.status == P.PROCESSING for p in drafts),
@@ -804,5 +806,11 @@ def mail_setup(request):
         url = "https://" + url[len("http://"):]
     script = render_to_string("payments/mail_script.gs", {"url": url, "token": token})
     recent = Payment.objects.filter(source_key__startswith="mail:").order_by("-created_at")[:10]
-    return render(request, "payments/mail_setup.html", {"script": script, "recent": recent, "tab": "pay",
+    from datetime import datetime
+
+    from apps.core.models import SiteSetting
+
+    last = SiteSetting.get("invoice_inbox_last")
+    last_at = timezone.localtime(datetime.fromisoformat(last)) if last else None
+    return render(request, "payments/mail_setup.html", {"script": script, "recent": recent, "tab": "pay", "last_at": last_at,
                                                          **month_context(timezone.localdate().replace(day=1))})
