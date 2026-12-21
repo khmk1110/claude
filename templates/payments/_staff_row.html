@@ -6,5 +6,5 @@
     {% if sr.skipped %}<span class="small muted">{{ sr.skipped|join:"・" }}は下の支払いに入っているので除外</span>{% endif %}
   </a>
   <span class="tr-amt" style="cursor:default">{{ sr.amount|intcomma }}<small>円</small></span>
-  <div class="tr-checks" style="grid-template-columns:1fr"><a class="tr-chk" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="{% url 'payroll:staff' %}?month={{ month_param }}">1人ずつ見る ›</a></div>
+  <div class="tr-checks" style="grid-template-columns:1fr"><a class="tr-chk" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="{% url 'payroll:staff' %}?month={{ month_param }}">内訳 ›</a></div>
 </li>

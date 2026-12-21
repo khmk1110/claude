@@ -12,7 +12,7 @@
         <span class="st {% if x.received %}ok{% endif %}">{% if x.received %}入金済{% else %}未入金{% endif %}</span></li>
       {% empty %}<li class="muted">まだありません</li>{% endfor %}
     </ul>
-    <a class="small" href="{% url 'payments:sales' %}?month={{ month_param }}">＋ 売上を入れる</a>
+    <a class="small" href="{% url 'payments:sales' %}?month={{ month_param }}">＋ 売上</a>
   </section>
   <section class="card">
     <div class="ledger-head"><b>支出</b><span>{{ totals.payments|intcomma }}円</span></div>
@@ -24,7 +24,7 @@
         <span class="st {% if p.status == 'paid' %}ok{% endif %}">{% if p.status == 'paid' %}支払い済{% else %}未払い{% endif %}</span></li>
       {% empty %}{% if not pr and not sr %}<li class="muted">まだありません</li>{% endif %}{% endfor %}
     </ul>
-    <a class="small" href="{% url 'payments:index' %}?month={{ month_param }}">＋ 支払いを入れる</a>
+    <a class="small" href="{% url 'payments:index' %}?month={{ month_param }}">＋ 支払い</a>
   </section>
 </div>
 <div class="ledger-diff {% if totals.diff < 0 %}neg{% endif %}"><span>差引収支</span><b>{{ totals.diff|intcomma }}円</b></div>

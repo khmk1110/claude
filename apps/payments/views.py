@@ -114,12 +114,32 @@ def _worker_loop():
 
 
 def _enqueue(kind: str, pk: int) -> None:
-    global _worker
-    with _worker_lock:
-        if _worker is None or not _worker.is_alive():
-            _worker = threading.Thread(target=_worker_loop, daemon=True, name="invoice-reader")
-            _worker.start()
-    _jobs.put((kind, pk))
+    """読み取りを順番待ちに入れる（経費の読み取りと同じ1本の順番待ち。同じものは二重に入れない）。"""
+    from apps.core import jobs
+
+    jobs.submit((kind, pk), _read_invoice if kind == "payment" else _read_sale, pk)
+
+
+def recover_reading(month) -> int:
+    """読み取りが終わっていない請求書を読み直す（サーバーの再起動で止まった分や、メールから入ってまだ読めていない分）。"""
+    from datetime import timedelta
+
+    from apps.core import jobs
+
+    if not getattr(settings, "OCR_IN_BACKGROUND", True):
+        return 0
+    n = 0
+    old = timezone.now() - timedelta(minutes=2)
+    for p in Payment.objects.filter(month=month).exclude(file=""):
+        stuck = p.status == P.PROCESSING and p.created_at < old
+        unread = (p.status == P.DRAFT and not p.ocr_text and not p.amount
+                  and not p.error_message.startswith(("読み取れませんでした", "パスワード")))
+        if (stuck or unread) and not jobs.is_queued(("payment", p.pk)):
+            if p.status != P.PROCESSING:
+                Payment.objects.filter(pk=p.pk).update(status=P.PROCESSING)
+            _enqueue("payment", p.pk)
+            n += 1
+    return n
 
 
 def _start_read(pk: int) -> None:
@@ -180,6 +200,8 @@ def index(request):
     stale = timezone.now() - timedelta(minutes=20)  # 順番に読むので、枚数が多い時は時間がかかる
     Payment.objects.filter(status=P.PROCESSING, created_at__lt=stale).update(
         status=P.DRAFT, error_message="読み取りが終わりませんでした。手で入力してください。")
+    ensure_monthly_reminders(month)
+    recover_reading(month)  # まだ読めていない請求書（メールから入った分など）を読む
     items = list(Payment.objects.filter(month=month).select_related("payee"))
     if request.GET.get("format") == "csv":
         buf = io.StringIO()
@@ -202,7 +224,6 @@ def index(request):
     by_cat: dict[str, int] = {}
     for p in unpaid + paid:
         by_cat[p.category or "未分類"] = by_cat.get(p.category or "未分類", 0) + (p.amount or 0)
-    ensure_monthly_reminders(month)
     monthly = Payee.objects.filter(monthly=True, monthly_variable=False).exclude(payments__month=month)
     sr = staff_row(month)
     if pr:
@@ -570,7 +591,7 @@ def yearly(request):
 @require_POST
 def reread(request, pk):
     """読み取りが止まった・うまく読めなかった請求書を、もう一度読み取る。"""
-    p = get_object_or_404(Payment, pk=pk, status__in=[P.DRAFT, P.PROCESSING])
+    p = get_object_or_404(Payment, pk=pk, status__in=[P.DRAFT, P.PROCESSING, P.UNPAID])
     if not p.file:
         messages.error(request, "請求書のファイルがありません。")
         return _back(p.month)

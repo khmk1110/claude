@@ -5,8 +5,8 @@
 {% block content %}
 {% include "payments/_head.html" %}
 
-{% if drafts %}<div class="next-card"><b>次にやること</b><span>読み込んだ請求書 {{ drafts|length }}件の金額を確かめる</span><a class="btn btn-primary" href="#drafts">確かめる</a></div>
-{% elif unpaid %}<div class="next-card"><b>次にやること</b><span>払ったら「支払った」を押す（未払い {{ unpaid|length }}件・{{ unpaid_total|intcomma }}円）</span></div>
+{% if drafts %}<div class="next-card"><b>次にやること</b><span>確認待ち {{ drafts|length }}件</span><a class="btn btn-primary" href="#drafts">確認</a></div>
+{% elif unpaid %}<div class="next-card"><b>次にやること</b><span>未払い {{ unpaid|length }}件・{{ unpaid_total|intcomma }}円</span></div>
 {% elif paid %}<div class="next-card is-done"><b>✓</b><span>この月の支払いはすべて済んでいます</span></div>{% endif %}
 
 <form method="post" action="{% url 'payments:upload' %}?month={{ month_param }}" enctype="multipart/form-data" class="xupload">{% csrf_token %}
@@ -16,7 +16,7 @@
 <div class="form-row" style="margin:8px 0 14px">
   <a class="btn" href="{% url 'payments:new' %}?month={{ month_param }}">＋ 手で追加</a>
   {% if monthly_missing %}<form method="post" action="{% url 'payments:add_monthly' %}?month={{ month_param }}">{% csrf_token %}
-    <button class="btn" type="submit">毎月の支払いを入れる（{{ monthly_missing|length }}件）</button></form>{% endif %}
+    <button class="btn" type="submit">毎月の支払い（{{ monthly_missing|length }}件）</button></form>{% endif %}
 </div>
 
 {% if drafts %}
@@ -32,7 +32,7 @@
       {% if p.error_message %}<span class="small text-warn">⚠ {{ p.error_message }}</span>{% endif %}</span>
     <span class="chev">›</span></a>
     {% if p.status != 'processing' %}<div class="pay-extra pay-list">
-      <button type="button" class="tr-amt pay-amt" data-quick="{% url 'payments:quick_edit' p.pk %}" data-amount="{{ p.amount|default_if_none:'' }}">{% if p.amount %}{{ p.amount|intcomma }}<small>円</small>{% else %}金額を入れる{% endif %} <span class="edit-ico">✎</span></button>
+      <button type="button" class="tr-amt pay-amt" data-quick="{% url 'payments:quick_edit' p.pk %}" data-amount="{{ p.amount|default_if_none:'' }}">{% if p.amount %}{{ p.amount|intcomma }}<small>円</small>{% else %}金額（未入力）{% endif %} <span class="edit-ico">✎</span></button>
       {% if p.file %}<a class="pay-file" href="{% url 'payments:file' p.pk %}" target="_blank" rel="noopener">📎 請求書を見る</a>{% endif %}
       <button type="button" class="pay-del" data-del="{% url 'payments:quick_edit' p.pk %}" data-name="{{ p.payee_name }}">削除</button>
     </div>{% endif %}</li>
@@ -61,7 +61,7 @@
   <ul class="plist">{% for c, v in by_cat %}<li class="prow"><div class="pmain">{{ c }}</div><div class="pamt">{{ v|intcomma }}<small>円</small></div></li>{% endfor %}</ul>
 </details>
 {% endif %}
-<p style="margin:14px 0 0"><a href="{% url 'payments:mail_setup' %}">📧 メールの請求書を自動で取り込む ›</a></p>
+<p style="margin:14px 0 0"><a href="{% url 'payments:mail_setup' %}">📧 メール自動取り込みの設定 ›</a></p>
 <details class="more" style="margin-top:10px"><summary>ほかの入れ方・保存</summary>
   <form method="post" action="{% url 'payments:text_import' %}?month={{ month_param }}" style="margin-top:10px">{% csrf_token %}
     <textarea name="text" rows="4" style="width:100%" placeholder="文で入れる（1行に1件）&#10;事務所の家賃 50,000円 毎月&#10;備品 3,000円 支払い済"></textarea>

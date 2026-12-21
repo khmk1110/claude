@@ -332,7 +332,7 @@ class QuickEditTests(TestCase):
         payee = Payee.objects.create(name="架空商店")
         p = Payment.objects.create(month=NOV, payee=payee, payee_name="架空商店", amount=1000, status=Payment.Status.PAID)
         page = self.client.get("/payments/?month=2026-11")
-        self.assertContains(page, "振込先を入れる")
+        self.assertContains(page, "振込先（未登録）")
         self.assertEqual(self.client.post(f"/payments/{p.pk}/quick/", {"amount": "2,500"}).status_code, 200)
         self.client.post(f"/payments/{p.pk}/quick/", {"bank": "架空銀行 本店 普通 1111111"})
         p.refresh_from_db()
@@ -476,3 +476,22 @@ class DuplicateHintTests(TestCase):
             _read_invoice(p.pk)
         p.refresh_from_db()
         self.assertIn("重複なら削除", p.error_message)
+
+
+@override_settings(OCR_IN_BACKGROUND=True)
+class RecoverReadingTests(TestCase):
+    def test_unread_mail_invoice_is_read_when_page_opens(self):
+        from unittest import mock
+
+        from django.core.files.base import ContentFile
+        from django.utils import timezone
+
+        from . import views
+
+        month = timezone.localdate().replace(day=1)
+        p = Payment(month=month, status=Payment.Status.DRAFT, original_name="a.pdf", source_key="mail:x:1")
+        p.file.save("a.pdf", ContentFile(b"%PDF-1.4"), save=False)
+        p.save()
+        with mock.patch.object(views, "_enqueue") as enq:
+            self.assertEqual(views.recover_reading(month), 1)
+        enq.assert_called_once_with("payment", p.pk)

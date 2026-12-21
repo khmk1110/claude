@@ -3,6 +3,8 @@
 {% block topbar %}会社の支払い{% endblock %}
 {% block content %}
 <div class="page-head"><div><p class="eyebrow"><a href="{% url 'payments:index' %}?month={{ month_param }}">← {{ month|date:"n月" }}の支払い</a></p><h1>{% if p.pk %}{{ p.payee_name|default:"支払い" }}{% else %}支払いを追加{% endif %}</h1></div></div>
+{% if p.file and not p.ocr_text and p.status != "processing" and not p.error_message %}<div class="notice notice-block">請求書をまだ読み取っていません。
+  <form method="post" action="{% url 'payments:reread' p.pk %}" class="notice-actions">{% csrf_token %}<button class="btn btn-primary" type="submit">請求書を読み取る</button></form></div>{% endif %}
 {% if p.error_message %}<div class="notice notice-block">⚠️ {{ p.error_message }}
   {% if p.file and p.status == "draft" %}<form method="post" action="{% url 'payments:reread' p.pk %}" class="notice-actions">{% csrf_token %}<button class="btn" type="submit">もう一度読み取る</button></form>{% endif %}</div>{% endif %}
 <div class="pay-edit">
