@@ -495,3 +495,23 @@ class RecoverReadingTests(TestCase):
         with mock.patch.object(views, "_enqueue") as enq:
             self.assertEqual(views.recover_reading(month), 1)
         enq.assert_called_once_with("payment", p.pk)
+
+
+class EditPageShowsDataTests(TestCase):
+    def test_existing_payment_page_shows_its_data(self):
+        from datetime import date
+
+        from apps.accounts import stepup
+        from apps.accounts.models import User
+
+        u = User.objects.create_user("o", password="x-pass-12345", role=User.Role.OWNER)
+        stepup.set_password("payroll", "pay-pass")
+        self.client.force_login(u)
+        self.client.post("/stepup/payroll/", {"password": "pay-pass"})
+        p = Payment.objects.create(month=date(2026, 12, 1), payee_name="架空コンサル", amount=20358, status="unpaid",
+                                   bank="架空銀行 本店 普通 1234567")
+        page = self.client.get(f"/payments/{p.pk}/")
+        self.assertNotContains(page, "支払いを追加")
+        self.assertContains(page, 'value="架空コンサル"')
+        self.assertContains(page, 'value="20358"')
+        self.assertContains(page, "架空銀行 本店")
