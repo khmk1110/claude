@@ -167,15 +167,37 @@
     <div class="xactions"><a class="btn" href="{% url 'payroll:expenses_fix' %}?month={{ month_param }}&group=other">名前・金額を直す</a></div>
     {% endif %}
     {% include "payroll/_xfiles.html" with files=exp.other.files %}
-    <details class="more" style="margin-top:10px"><summary>文で入れる（名前 金額）</summary>
-    <form method="post" action="{% url 'payroll_expenses:line_import' %}" style="margin-top:8px">{% csrf_token %}
+    <details class="more" id="adjust" style="margin-top:10px" {% if adjust_lines %}open{% endif %}><summary>文で入れる（名前 金額）・自由記入</summary>
+    <form method="post" action="{% url 'payroll_expenses:line_import' %}" style="margin-top:8px" data-other-form
+          data-line-action="{% url 'payroll_expenses:line_import' %}" data-free-action="{% url 'payroll:month_adjust' %}?month={{ month_param }}">{% csrf_token %}
       <input type="hidden" name="next" value="{{ request.path }}?month={{ month_param }}&step=2#other"><input type="hidden" name="target_month" value="{{ month_param }}">
-      <div class="form-row"><select name="category">{% for c in categories %}<option value="{{ c.pk }}">{{ c.name }}</option>{% endfor %}</select></div>
+      <div class="form-row"><select name="category" data-cat>{% for c in categories %}<option value="{{ c.pk }}">{{ c.name }}</option>{% endfor %}<option value="free">自由記入（キャンセル・クレームなど）</option></select></div>
+      <div class="free-fields" hidden>
+        <label class="fix-field"><span>名目（明細にこの名前で載ります）</span><input name="name" placeholder="例：キャンセル分、クレーム返金"></label>
+        <div class="adjust-sign"><label class="check"><input type="radio" name="sign" value="minus" checked> 差し引く（マイナス）</label>
+          <label class="check"><input type="radio" name="sign" value="plus"> 足す（プラス）</label></div>
+      </div>
       <textarea name="text" rows="3" style="width:100%" placeholder="名前 金額（内容）&#10;関 600 駐車場"></textarea>
-      <div class="form-row"><button class="btn" type="submit">経費を取り込む</button></div>
+      <div class="form-row"><button class="btn" type="submit">取り込む</button></div>
     </form>
+    {% if adjust_lines %}<p class="small muted" style="margin:10px 0 4px">自由記入で入れたもの</p><ul class="plist">{% for l in adjust_lines %}
+      <li class="prow"><div class="pmain"><b>{{ l.statement.member.name }}</b><span class="small muted">{{ l.name }}</span></div>
+        <div class="pamt {% if l.kind == 'deduction' %}neg{% endif %}">{% if l.kind == 'deduction' %}−{% endif %}{{ l.amount|default:0 }}<small>円</small></div>
+        {% if not l.statement.is_confirmed %}<form method="post" action="{% url 'payroll:month_adjust' %}?month={{ month_param }}" onsubmit="return confirm('「{{ l.name|escapejs }}」を消しますか？')">{% csrf_token %}
+          <input type="hidden" name="delete" value="{{ l.pk }}"><button class="linkbtn small" type="submit">消す</button></form>{% else %}<span class="small muted">確定済み</span>{% endif %}</li>
+    {% endfor %}</ul>{% endif %}
+    <script>
+    (function(){
+      var f = document.querySelector('[data-other-form]'); if (!f) return;
+      var sel = f.querySelector('[data-cat]'), box = f.querySelector('.free-fields');
+      function upd(){ var free = sel.value === 'free'; box.hidden = !free; f.action = free ? f.dataset.freeAction : f.dataset.lineAction;
+        f.querySelector('[name=name]').required = free; }
+      sel.addEventListener('change', upd); upd();
+    })();
+    </script>
     </details>
   </details>
 
   
+
 </div>

@@ -429,3 +429,51 @@ class TextMonthlyAndDeleteTests(TestCase):
         nxt = (timezone.localdate().replace(day=1) + __import__("datetime").timedelta(days=32)).replace(day=1)
         ensure_monthly_reminders(nxt)
         self.assertEqual(Payment.objects.get(month=nxt, payee=payee).amount, 30000)
+
+
+class MailMonthTests(TestCase):
+    def test_month_from_text(self):
+        from datetime import date
+
+        from .inbox import month_from_text
+
+        today = date(2026, 12, 21)
+        self.assertEqual(month_from_text("11月分 請求書", today), date(2026, 11, 1))
+        self.assertEqual(month_from_text("１２月分のご請求", today), date(2026, 12, 1))
+        self.assertEqual(month_from_text("2027年1月分", today), date(2027, 1, 1))
+        self.assertEqual(month_from_text("1月分", today), date(2027, 1, 1))
+        self.assertEqual(month_from_text("12月分", date(2027, 1, 5)), date(2026, 12, 1))
+        self.assertIsNone(month_from_text("請求書のご送付", today))
+
+
+
+class PayMonthTests(TestCase):
+    def test_pay_month(self):
+        from datetime import date
+
+        from .inbox import pay_month
+
+        self.assertEqual(pay_month(date(2026, 12, 10)), date(2026, 12, 1))
+        self.assertEqual(pay_month(date(2026, 11, 25)), date(2026, 12, 1))  # 21日以降は翌月の支払い
+        self.assertEqual(pay_month(date(2026, 12, 28)), date(2027, 1, 1))
+        self.assertEqual(pay_month(date(2026, 11, 25), due=date(2026, 12, 20)), date(2026, 12, 1))  # 期限を優先
+
+
+@override_settings(OCR_IN_BACKGROUND=False)
+class DuplicateHintTests(TestCase):
+    def test_possible_duplicate_is_flagged(self):
+        from datetime import date
+        from unittest import mock
+
+        from . import invoice
+        from .views import _read_invoice
+
+        Payment.objects.create(month=date(2026, 12, 1), payee_name="架空商事", amount=55000, status=Payment.Status.UNPAID)
+        p = Payment.objects.create(month=date(2026, 12, 1), status=Payment.Status.PROCESSING, original_name="a.png")
+        p.file.save("a.png", __import__("django.core.files.base", fromlist=["ContentFile"]).ContentFile(b"x"), save=True)
+        g = invoice.Guess() if hasattr(invoice, "Guess") else None
+        fake = mock.Mock(payee="架空商事", amount=55000, due_date=None, bank="")
+        with mock.patch.object(invoice, "text_from_file", return_value="請求書"), mock.patch.object(invoice, "guess", return_value=fake):
+            _read_invoice(p.pk)
+        p.refresh_from_db()
+        self.assertIn("重複なら削除", p.error_message)

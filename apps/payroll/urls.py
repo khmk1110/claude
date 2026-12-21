@@ -12,6 +12,7 @@ urlpatterns = [
     path("expenses/approve-all/", views.expenses_approve_all, name="expenses_approve_all"),
     path("expenses/receipts/", views.receipts_upload, name="receipts_upload"),
     path("expenses/fix/", views.expenses_fix, name="expenses_fix"),
+    path("adjust/", views.month_adjust, name="month_adjust"),
     path("review/", views.review, name="review"),
     path("transfers/", views.transfers, name="transfers"),
     path("transfers/toggle/", views.transfer_toggle, name="transfer_toggle"),

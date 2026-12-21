@@ -1640,3 +1640,19 @@ class MemberEmployeeInfoTests(TableScreenshotTests):
         lst = self.client.get("/members/?type=employee")
         self.assertContains(lst, "架空 社員")
         self.assertNotContains(lst, "大石 一郎")  # 区分ごとに分けて表示
+
+
+class FreeAdjustTests(TableScreenshotTests):
+    def test_free_name_minus_line_on_slip(self):
+        SalesCount.objects.create(member=self.a, month=NOV, kind="confirmed", count=5)
+        self.client.get("/payroll/?month=2026-11")
+        self.client.post("/payroll/adjust/?month=2026-11", {"name": "キャンセル分", "sign": "minus",
+                                                            "text": f"{self.a.name.replace(' ', '')} 8,000"})
+        st = PayrollStatement.objects.get(member=self.a, month=NOV)
+        line = st.lines.get(name="キャンセル分")
+        self.assertEqual((line.kind, line.amount), ("deduction", 8000))
+        page = self.client.get("/payroll/?month=2026-11&step=2")
+        self.assertContains(page, "自由記入")
+        self.assertContains(page, "キャンセル分")
+        self.client.post("/payroll/adjust/?month=2026-11", {"delete": line.pk})
+        self.assertFalse(st.lines.filter(name="キャンセル分").exists())

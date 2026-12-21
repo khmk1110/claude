@@ -1027,6 +1027,10 @@ def month_home(request):
         "checklist": checklist, "step1_done": members and len(acq) >= len(members) and len(conf) >= len(members),
         "categories": ExpenseCategory.objects.filter(is_active=True).exclude(code__in=["gasoline", "transport"]),
         "receipt_members": Member.objects.order_by("status", "display_order", "id"),
+        "adjust_lines": PayrollLine.objects.filter(statement__month=month, is_adhoc=True).select_related("statement__member")
+                        .order_by("statement__member__display_order", "pk"),
+        "adjust_members": Member.objects.filter(status=Member.Status.ACTIVE, employment_type__in=calc.PAYROLL_TYPES)
+                          .order_by("display_order", "id"),
         "transport_category": ExpenseCategory.objects.filter(code="transport").first(),
     })
 
@@ -2093,3 +2097,47 @@ def staff(request):
         "prev": prev_month(month),
         "unsaved": sum(1 for r in rows if not r["saved"]), "open": sum(r["open"] for r in rows),
     })
+
+
+@payroll_view
+@require_POST
+def month_adjust(request):
+    """その月だけの差し引き・追加（キャンセル・クレームなど）。名目は自由に書ける。明細にその名前で載る。"""
+    month = month_from_request(request)
+    go = f"/payroll/?month={month:%Y-%m}&step=2#other"
+    try:
+        if request.POST.get("delete"):
+            line = get_object_or_404(PayrollLine, pk=request.POST["delete"], is_adhoc=True, statement__month=month)
+            calc.remove_adhoc_line(line, user=request.user, reason="その月だけの足し引きを削除")
+            messages.success(request, f"「{line.name}」を消しました。")
+            return redirect(go)
+        from apps.expenses.importer import parse_line_text
+
+        name = (request.POST.get("name") or "").strip()[:100]
+        if not name:
+            raise ValueError("名目を入れてください（例：キャンセル分）。")
+        rows, bad = parse_line_text(request.POST.get("text", "").replace("−", "-"))
+        if not rows:
+            raise ValueError("「名前 金額」の形で入れてください（例：関 5000）。")
+        done, errs = [], list(bad)
+        for who, amount, raw, _rest in rows:
+            res = match_member(who, include_retired=True)
+            if not res.ok or not amount:
+                errs.append(f"{raw}（{'誰か分かりません' if not res.ok else '金額がありません'}）")
+                continue
+            m = res.member
+            kind = "deduction" if request.POST.get("sign") != "plus" or amount < 0 else "earning"
+            st, _ = PayrollStatement.objects.get_or_create(member=m, month=month,
+                                                           defaults={"employment_type": m.employment_type, "auto_created": True})
+            if st.is_confirmed:
+                errs.append(f"{m.name}さんは確定済み（確定を取り消してから）")
+                continue
+            calc.add_adhoc_line(st, name=name, kind=kind, amount=abs(amount), reason="その月だけの足し引き（自由記入）", user=request.user)
+            done.append(f"{m.name} {'−' if kind == 'deduction' else '+'}{abs(amount):,}円")
+        if done:
+            messages.success(request, f"「{name}」を入れました：" + "、".join(done))
+        for e in errs[:5]:
+            messages.error(request, f"入れられませんでした：{e}")
+    except (ValueError, ImmutableAfterConfirmError) as e:
+        messages.error(request, str(e))
+    return redirect(go)

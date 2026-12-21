@@ -75,6 +75,11 @@ def _read_invoice(pk: int) -> None:
         g = invoice.guess(text, own_company=settings.COMPANY_NAME, known_payees=list(Payee.objects.values_list("name", flat=True)),
                           today=timezone.localdate())
         p.ocr_text = text[:8000]
+        if p.source_key.startswith("mail:") and not (p.payee_id and p.payee.monthly) and g.due_date:
+            # メールから入った請求書は、支払期限の月の支払いに入れる（期限がなければ届いた日で決めた月のまま）
+            from .inbox import pay_month
+
+            p.month = pay_month(due=g.due_date)
         p.payee_name = g.payee[:200]
         p.amount = g.amount
         p.due_date = g.due_date
@@ -82,6 +87,9 @@ def _read_invoice(pk: int) -> None:
         _apply_payee(p)
         p.status = P.DRAFT
         p.error_message = "" if (g.amount and g.payee) else "読み取れなかった項目があります。確認して入力してください。"
+        if p.amount and p.payee_name and Payment.objects.filter(month=p.month, payee_name=p.payee_name, amount=p.amount).exclude(pk=p.pk).exists():
+            # 漏れを防ぐため取り込みはするが、同じ支払いがもうありそうな時は知らせる（重複なら削除してもらう）
+            p.error_message = "同じ支払先・金額の支払いがこの月にもうあります。重複なら削除してください。"
     except Exception as e:  # noqa: BLE001
         p.status, p.error_message = P.DRAFT, f"読み取れませんでした（{type(e).__name__}）。手で入力してください。"
         if (p.original_name or "").lower().endswith(".pdf") and b"/Encrypt" in (data if "data" in locals() else b""):

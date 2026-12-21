@@ -51,6 +51,53 @@ def _month_now():
     return d.replace(day=1)
 
 
+PAY_CUTOFF_DAY = 20  # 支払いは毎月15〜20日ごろ。21日以降に届いた請求書は翌月の支払い
+
+
+def pay_month(received=None, due=None):
+    """どの月の支払いに入れるか。支払期限があればその月、なければ届いた日（20日を過ぎたら翌月）。"""
+    from datetime import date
+
+    if due:
+        return date(due.year, due.month, 1)
+    d = received or timezone.localdate()
+    m = date(d.year, d.month, 1)
+    if d.day > PAY_CUTOFF_DAY:
+        m = date(m.year + (m.month == 12), m.month % 12 + 1, 1)
+    return m
+
+
+def _received(data):
+    from datetime import datetime
+
+    try:
+        return timezone.localtime(datetime.fromisoformat(str(data.get("date", "")).replace("Z", "+00:00"))).date()
+    except (ValueError, TypeError):
+        return None
+
+
+def month_from_text(text: str, today=None):
+    """件名・本文・請求書に「11月分」「2026年11月分」とあれば、その月（年は今に一番近い年）。なければ None。"""
+    import re
+    import unicodedata
+    from datetime import date
+
+    t = unicodedata.normalize("NFKC", text or "")
+    m = re.search(r"(?:(20\d\d)\s*年\s*)?(1[0-2]|0?[1-9])\s*月\s*分", t)
+    if not m:
+        return None
+    today = today or timezone.localdate()
+    mo = int(m.group(2))
+    if m.group(1):
+        return date(int(m.group(1)), mo, 1)
+    year = today.year
+    if mo - today.month > 6:  # 1月に「12月分」が届いた時などは去年
+        year -= 1
+    elif today.month - mo > 6:  # 12月に「1月分」が届いた時は来年
+        year += 1
+    return date(year, mo, 1)
+
+
 def _norm(t: str) -> str:
     import re
     import unicodedata
@@ -102,7 +149,7 @@ def receive(request):
         if Payment.objects.filter(source_key=key).exists():
             continue
         name = str(a.get("name"))[:255]
-        p = _reminder_for(sender, subject) or Payment(month=_month_now(), status=P.PROCESSING)
+        p = _reminder_for(sender, subject) or Payment(month=pay_month(_received(data)), status=P.PROCESSING)
         p.status, p.original_name, p.memo, p.source_key = P.PROCESSING, name, memo, key
         p.file.save(f"mail_{key[-16:]}_{name[-60:]}", ContentFile(raw), save=False)
         p.save()
@@ -121,7 +168,7 @@ def receive(request):
 
             g = invoice.guess(body, own_company=settings.COMPANY_NAME,
                               known_payees=list(Payee.objects.values_list("name", flat=True)), today=timezone.localdate())
-            p = Payment(month=_month_now(), status=P.DRAFT, ocr_text=body[:8000], payee_name=(g.payee or sender)[:200],
+            p = Payment(month=pay_month(_received(data), g.due_date), status=P.DRAFT, ocr_text=body[:8000], payee_name=(g.payee or sender)[:200],
                         amount=g.amount, due_date=g.due_date, bank=g.bank, memo=memo, source_key=key,
                         error_message="メールの本文から読み取りました。金額などを確認してください。")
             _apply_payee(p)
