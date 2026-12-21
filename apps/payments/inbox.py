@@ -51,20 +51,12 @@ def _month_now():
     return d.replace(day=1)
 
 
-PAY_CUTOFF_DAY = 20  # 支払いは毎月15〜20日ごろ。21日以降に届いた請求書は翌月の支払い
-
-
 def pay_month(received=None, due=None):
-    """どの月の支払いに入れるか。支払期限があればその月、なければ届いた日（20日を過ぎたら翌月）。"""
+    """どの月の支払いに入れるか：メールが届いた月（当月払いの請求書が多いため）。違う時は画面で直す。"""
     from datetime import date
 
-    if due:
-        return date(due.year, due.month, 1)
     d = received or timezone.localdate()
-    m = date(d.year, d.month, 1)
-    if d.day > PAY_CUTOFF_DAY:
-        m = date(m.year + (m.month == 12), m.month % 12 + 1, 1)
-    return m
+    return date(d.year, d.month, 1)
 
 
 def _received(data):
@@ -106,12 +98,12 @@ def _norm(t: str) -> str:
     return re.sub(r"(株式会社|有限会社|合同会社|\(株\)|\s)", "", t)
 
 
-def _reminder_for(sender: str, subject: str):
+def _reminder_for(sender: str, subject: str, month=None):
     """毎月自動で出している「金額は毎回入れる」支払いのうち、差出人・件名に支払先の名前があるもの（請求書をそこに付ける）。"""
     from .views import P
 
     text = _norm(sender) + " " + _norm(subject)
-    for p in Payment.objects.filter(month=_month_now(), status=P.DRAFT, file="", payee__monthly_variable=True).select_related("payee"):
+    for p in Payment.objects.filter(month=month or _month_now(), status=P.DRAFT, file="", payee__monthly_variable=True).select_related("payee"):
         key = _norm(p.payee_name)
         if key and key in text:
             return p
@@ -149,7 +141,8 @@ def receive(request):
         if Payment.objects.filter(source_key=key).exists():
             continue
         name = str(a.get("name"))[:255]
-        p = _reminder_for(sender, subject) or Payment(month=pay_month(_received(data)), status=P.PROCESSING)
+        month = pay_month(_received(data))
+        p = _reminder_for(sender, subject, month) or Payment(month=month, status=P.PROCESSING)
         p.status, p.original_name, p.memo, p.source_key = P.PROCESSING, name, memo, key
         p.file.save(f"mail_{key[-16:]}_{name[-60:]}", ContentFile(raw), save=False)
         p.save()
@@ -168,7 +161,7 @@ def receive(request):
 
             g = invoice.guess(body, own_company=settings.COMPANY_NAME,
                               known_payees=list(Payee.objects.values_list("name", flat=True)), today=timezone.localdate())
-            p = Payment(month=pay_month(_received(data), g.due_date), status=P.DRAFT, ocr_text=body[:8000], payee_name=(g.payee or sender)[:200],
+            p = Payment(month=pay_month(_received(data)), status=P.DRAFT, ocr_text=body[:8000], payee_name=(g.payee or sender)[:200],
                         amount=g.amount, due_date=g.due_date, bank=g.bank, memo=memo, source_key=key,
                         error_message="メールの本文から読み取りました。金額などを確認してください。")
             _apply_payee(p)

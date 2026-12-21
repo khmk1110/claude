@@ -454,9 +454,8 @@ class PayMonthTests(TestCase):
         from .inbox import pay_month
 
         self.assertEqual(pay_month(date(2026, 12, 10)), date(2026, 12, 1))
-        self.assertEqual(pay_month(date(2026, 11, 25)), date(2026, 12, 1))  # 21日以降は翌月の支払い
-        self.assertEqual(pay_month(date(2026, 12, 28)), date(2027, 1, 1))
-        self.assertEqual(pay_month(date(2026, 11, 25), due=date(2026, 12, 20)), date(2026, 12, 1))  # 期限を優先
+        self.assertEqual(pay_month(date(2026, 11, 25)), date(2026, 11, 1))  # 届いた月の支払い
+        self.assertEqual(pay_month(date(2026, 12, 28)), date(2026, 12, 1))
 
 
 @override_settings(OCR_IN_BACKGROUND=False)

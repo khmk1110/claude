@@ -75,11 +75,6 @@ def _read_invoice(pk: int) -> None:
         g = invoice.guess(text, own_company=settings.COMPANY_NAME, known_payees=list(Payee.objects.values_list("name", flat=True)),
                           today=timezone.localdate())
         p.ocr_text = text[:8000]
-        if p.source_key.startswith("mail:") and not (p.payee_id and p.payee.monthly) and g.due_date:
-            # メールから入った請求書は、支払期限の月の支払いに入れる（期限がなければ届いた日で決めた月のまま）
-            from .inbox import pay_month
-
-            p.month = pay_month(due=g.due_date)
         p.payee_name = g.payee[:200]
         p.amount = g.amount
         p.due_date = g.due_date
