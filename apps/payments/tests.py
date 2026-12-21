@@ -398,3 +398,34 @@ class MailSetupPageTests(TestCase):
         self.assertContains(page, "sendInvoices")
         self.assertContains(page, get_token())
         self.assertContains(page, "/inbox/invoices/")
+
+
+class TextMonthlyAndDeleteTests(TestCase):
+    def setUp(self):
+        from apps.accounts import stepup
+        from apps.accounts.models import User
+
+        u = User.objects.create_user("o", password="x-pass-12345", role=User.Role.OWNER)
+        stepup.set_password("payroll", "pay-pass")
+        self.client.force_login(u)
+        self.client.post("/stepup/payroll/", {"password": "pay-pass"})
+
+    def test_monthly_keyword_and_delete(self):
+        self.client.post("/payments/text/?month=2026-11", {"text": "架空事務所家賃 30,000円 毎月\n架空備品 5,000円"})
+        payee = Payee.objects.get(name__contains="事務所家賃")
+        self.assertEqual((payee.monthly, payee.monthly_amount), (True, 30000))
+        self.assertFalse(Payee.objects.get(name__contains="備品").monthly)
+        p = Payment.objects.get(payee_name__contains="備品")
+        self.assertEqual(self.client.post(f"/payments/{p.pk}/quick/", {"delete": "1"}).status_code, 200)
+        self.assertFalse(Payment.objects.filter(pk=p.pk).exists())
+        self.assertContains(self.client.get("/payments/?month=2026-11"), "削除")
+        # 次の月は、毎月の支払いが自動で入っている
+        from datetime import date
+
+        from django.utils import timezone
+
+        from .views import ensure_monthly_reminders
+
+        nxt = (timezone.localdate().replace(day=1) + __import__("datetime").timedelta(days=32)).replace(day=1)
+        ensure_monthly_reminders(nxt)
+        self.assertEqual(Payment.objects.get(month=nxt, payee=payee).amount, 30000)

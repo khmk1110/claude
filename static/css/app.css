@@ -738,3 +738,6 @@ details.step.done:not([open]){padding-top:10px;padding-bottom:10px}
 .staff-master{margin:0 0 6px;color:var(--muted)}
 .setup-steps{padding-left:1.4em;line-height:1.8}
 .setup-steps li{margin-bottom:6px}
+.pay-del{background:none;border:0;padding:0;margin-left:auto;font:inherit;font-size:13px;color:var(--danger);cursor:pointer}
+.draft-row .pay-extra{padding:0 14px 12px}
+.pay-copy{background:none;border:1px solid var(--line);border-radius:8px;padding:2px 8px;font-size:12px;color:var(--fg);cursor:pointer}

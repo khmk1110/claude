@@ -25,13 +25,17 @@
   <button class="btn" type="submit">読み取れなかった {{ retry_count }}件 をもう一度読み取る</button></form>{% endif %}
 {% if processing %}<div class="xprocessing"><div class="spinner sm"></div><div><b>読み取り中…</b><div class="small muted">{{ processing_count }}枚</div></div></div>
 <script>setTimeout(function(){location.reload()},6000)</script>{% endif %}
-<ul class="mlist" style="margin-bottom:16px">
+<ul class="mlist pay-list" style="margin-bottom:16px">
   {% for p in drafts %}
-  <li><a class="mrow" href="{% if p.status != 'processing' %}{% url 'payments:edit' p.pk %}{% else %}#{% endif %}">
+  <li class="draft-row"><a class="mrow" href="{% if p.status != 'processing' %}{% url 'payments:edit' p.pk %}{% else %}#{% endif %}">
     <span class="mmain"><b>{{ p.payee_name|default:"（請求元を確認）" }}</b>
       {% if p.error_message %}<span class="small text-warn">⚠ {{ p.error_message }}</span>{% endif %}</span>
-    <span class="mbig" style="font-size:1.2rem">{% if p.amount %}{{ p.amount|intcomma }}<small>円</small>{% else %}-{% endif %}</span>
-    <span class="chev">›</span></a></li>
+    <span class="chev">›</span></a>
+    {% if p.status != 'processing' %}<div class="pay-extra pay-list">
+      <button type="button" class="tr-amt pay-amt" data-quick="{% url 'payments:quick_edit' p.pk %}" data-amount="{{ p.amount|default_if_none:'' }}">{% if p.amount %}{{ p.amount|intcomma }}<small>円</small>{% else %}金額を入れる{% endif %} <span class="edit-ico">✎</span></button>
+      {% if p.file %}<a class="pay-file" href="{% url 'payments:file' p.pk %}" target="_blank" rel="noopener">📎 請求書を見る</a>{% endif %}
+      <button type="button" class="pay-del" data-del="{% url 'payments:quick_edit' p.pk %}" data-name="{{ p.payee_name }}">削除</button>
+    </div>{% endif %}</li>
   {% endfor %}
 </ul>
 {% endif %}
@@ -60,7 +64,7 @@
 <p style="margin:14px 0 0"><a href="{% url 'payments:mail_setup' %}">📧 メールの請求書を自動で取り込む ›</a></p>
 <details class="more" style="margin-top:10px"><summary>ほかの入れ方・保存</summary>
   <form method="post" action="{% url 'payments:text_import' %}?month={{ month_param }}" style="margin-top:10px">{% csrf_token %}
-    <textarea name="text" rows="4" style="width:100%" placeholder="文で入れる（1行に1件）&#10;家賃 30,000円 支払い済&#10;返済 30万"></textarea>
+    <textarea name="text" rows="4" style="width:100%" placeholder="文で入れる（1行に1件）&#10;事務所の家賃 50,000円 毎月&#10;備品 3,000円 支払い済"></textarea>
     <div class="form-row"><button class="btn" type="submit">文で取り込む</button></div>
   </form>
   <div class="form-row" style="margin-top:10px"><a class="btn" href="{% url 'payments:bulk' %}?month={{ month_param }}">✎ まとめて直す</a><a class="btn" href="?month={{ month_param }}&format=csv">CSVで保存</a></div>
@@ -72,6 +76,15 @@
 (() => {
   const csrf = () => document.cookie.split("; ").find(c => c.startsWith("csrftoken="))?.split("=")[1];
   document.querySelectorAll(".pay-list").forEach(list => list.addEventListener("click", async e => {
+    const d = e.target.closest("[data-del]");
+    if (d) {
+      e.preventDefault();
+      if (!confirm((d.dataset.name || "この支払い") + "を削除しますか？" + (d.dataset.paid ? "（支払い済みです）" : "") + "\n元に戻せません。")) return;
+      const res = await fetch(d.dataset.del, {method: "POST", headers: {"X-CSRFToken": csrf()}, body: new URLSearchParams({delete: "1"})});
+      if (!res.ok) { alert("削除できませんでした。"); return; }
+      location.reload();
+      return;
+    }
     const q = e.target.closest("[data-quick]");
     if (q) {
       e.preventDefault();
@@ -85,9 +98,17 @@
       location.reload();
       return;
     }
+    const cp = e.target.closest("[data-copy-bank]");
+    if (cp) { e.preventDefault(); navigator.clipboard && navigator.clipboard.writeText(cp.dataset.copyBank).then(() => { cp.textContent = "コピーしました"; }); return; }
     const b = e.target.closest(".tr-chk"); if (!b) return;
     if (!b.dataset.url) return;  // 給与の行（自動）はリンクのまま開く
     e.preventDefault();
+    if (!b.classList.contains("on")) {
+      // 払う前に、振込先と金額を見せて確かめる
+      const amt = (+b.dataset.amount || 0).toLocaleString("ja-JP");
+      const msg = (b.dataset.name || "") + " に " + amt + "円\n\n振込先：\n" + (b.dataset.bank || "（振込先が入っていません。請求書を見てください）") + "\n\n振り込みましたか？";
+      if (!confirm(msg)) return;
+    }
     const li = b.closest(".tr-row"), on = !b.classList.contains("on");
     b.disabled = true;
     const res = await fetch(b.dataset.url, {method: "POST", headers: {"X-CSRFToken": csrf()}, body: new URLSearchParams({on: on ? "1" : "0"})});

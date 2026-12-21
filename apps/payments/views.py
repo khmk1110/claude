@@ -317,7 +317,11 @@ def toggle_paid(request, pk):
 def quick_edit(request, pk):
     """一覧から金額・振込先をその場で直す（支払い済みでも直せる）。"""
     p = get_object_or_404(Payment, pk=pk)
-    before = {"金額": p.amount, "振込先": p.bank}
+    before = {"支払先": p.payee_name, "金額": p.amount, "振込先": p.bank, "状態": p.get_status_display()}
+    if request.POST.get("delete") == "1":
+        audit.log("payments.delete", target=p, before=before, user=request.user)
+        p.delete()
+        return JsonResponse({"ok": True, "deleted": True})
     if "amount" in request.POST:
         amount = _int(request.POST.get("amount"))
         if amount is None or amount < 0:
@@ -335,13 +339,19 @@ def quick_edit(request, pk):
 
 
 def ensure_monthly_reminders(month):
-    """「毎月出す・金額は毎回入れる」の支払先を、その月の「確認待ち」に自動で出す（今月以降だけ。入れ忘れ防止）。"""
+    """毎月の支払いを、その月に自動で入れる（今月以降だけ。入れ忘れ防止）。"""
     if month < timezone.localdate().replace(day=1):
         return 0
     n = 0
-    for payee in Payee.objects.filter(monthly=True, monthly_variable=True).exclude(payments__month=month):
-        Payment.objects.create(month=month, payee=payee, payee_name=payee.name, category=payee.category, bank=payee.bank,
-                               status=P.DRAFT, error_message="毎月の請求書です。請求書を見て金額を入れてください。")
+    for payee in Payee.objects.filter(monthly=True).exclude(payments__month=month):
+        if payee.monthly_variable or payee.monthly_amount is None:
+            # 金額が毎月変わる（パスワード付きの請求書など）→ 確認待ちに出して、金額を入れてもらう
+            Payment.objects.create(month=month, payee=payee, payee_name=payee.name, category=payee.category, bank=payee.bank,
+                                   status=P.DRAFT, error_message="毎月の請求書です。請求書を見て金額を入れてください。")
+        else:
+            # 毎月同じ金額（家賃・返済など）→ そのまま未払いに入れる
+            Payment.objects.create(month=month, payee=payee, payee_name=payee.name, amount=payee.monthly_amount,
+                                   category=payee.category, bank=payee.bank, status=P.UNPAID, memo="毎月の支払い（自動）")
         n += 1
     return n
 
@@ -695,12 +705,22 @@ def sales_bulk_edit(request):
 def text_import(request):
     """口頭・LINEで言われた支払い（「家賃 30,000円 支払い済」など）を、1行1件で取り込む。"""
     month = month_from_request(request)
-    lines = invoice.parse_text_lines(request.POST.get("text", ""))
+    # 「毎月」と書いた行は、毎月の支払い（家賃など）として覚える（次の月から「毎月の支払いを入れる」で自動）
+    lines, monthly = [], set()
+    for raw in request.POST.get("text", "").splitlines():
+        is_monthly = "毎月" in raw
+        for t in invoice.parse_text_lines(raw.replace("毎月", " ")):
+            lines.append(t)
+            if is_monthly:
+                monthly.add(id(t))
     if not lines:
         messages.error(request, "「名前 金額」の行が見つかりませんでした（例：家賃 30,000円 支払い済）。")
         return _back(month)
     with transaction.atomic():
         for t in lines:
+            if id(t) in monthly:
+                Payee.objects.update_or_create(name=t.name, defaults={"monthly": True, "monthly_variable": False,
+                                                                       "monthly_amount": t.amount})
             payee = Payee.objects.filter(name=t.name).first()
             cat = t.category or (payee.category if payee else "")
             p = Payment.objects.create(month=month, payee_name=t.name, amount=t.amount, category=cat,
@@ -709,7 +729,8 @@ def text_import(request):
                                        paid_by=request.user if t.done else None, created_by=request.user, memo="文で入力")
             audit.log("payments.text_import", target=p, after={"支払先": p.payee_name, "金額": p.amount, "状態": p.get_status_display()},
                       user=request.user)
-    messages.success(request, f"{len(lines)}件を入れました。違う所は「まとめて直す」で直せます。")
+    messages.success(request, f"{len(lines)}件を入れました。" + (f"うち{len(monthly)}件は毎月の支払いとして覚えました。" if monthly else "")
+                     + "違う所は金額の✎で直せます。")
     return _back(month)
 
 
