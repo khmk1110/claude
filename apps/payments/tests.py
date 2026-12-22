@@ -537,3 +537,24 @@ class InboxPingAndPrefillTests(TestCase):
         self.client.post("/stepup/payroll/", {"password": "pay-pass"})
         self.assertContains(self.client.get("/payments/mail/"), "つながっています")
         self.assertContains(self.client.get("/payments/?add=架空家賃 1000円 毎月"), "架空家賃 1000円 毎月</textarea>")
+
+
+class ShareTextTests(TestCase):
+    def test_copy_text_lists_payments_and_total(self):
+        from datetime import date
+
+        from apps.accounts import stepup
+        from apps.accounts.models import User
+
+        u = User.objects.create_user("o", password="x-pass-12345", role=User.Role.OWNER)
+        stepup.set_password("payroll", "pay-pass")
+        self.client.force_login(u)
+        self.client.post("/stepup/payroll/", {"password": "pay-pass"})
+        Payment.objects.create(month=date(2026, 12, 1), payee_name="架空商店", amount=20000, status="unpaid", due_date=date(2026, 12, 25))
+        Payment.objects.create(month=date(2026, 12, 1), payee_name="架空家賃", amount=30000, status="paid")
+        page = self.client.get("/payments/?month=2026-12")
+        text = page.context["share_text"]
+        self.assertIn("・架空商店 20,000円（期限 12/25）", text)
+        self.assertIn("■支払い済 1件 30,000円", text)
+        self.assertIn("支出合計 50,000円", text)
+        self.assertIn("うち未払い 20,000円", text)

@@ -744,3 +744,5 @@ details.step.done:not([open]){padding-top:10px;padding-bottom:10px}
 .adjust-form{display:grid;gap:8px;margin-top:8px}
 .adjust-sign{display:flex;gap:14px;flex-wrap:wrap}
 .pamt.neg{color:var(--danger)}
+.share-copy{margin:0 0 12px}
+.share-copy .btn{width:100%;justify-content:center}

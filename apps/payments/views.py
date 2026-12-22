@@ -231,8 +231,9 @@ def index(request):
     if sr:
         by_cat["給与"] = by_cat.get("給与", 0) + sr["amount"]
     prefill = request.GET.get("add", "")[:2000]
+    share_text = _share_text(month, drafts, unpaid, paid, pr, sr, totals)
     return render(request, "payments/index.html", {
-        "prefill": prefill,
+        "prefill": prefill, "share_text": share_text,
         **month_context(month), "drafts": drafts, "unpaid": unpaid, "paid": paid, "total": total, "pr": pr, "sr": sr, "totals": totals,
         "tab": "pay", "unpaid_total": totals["unpaid"], "by_cat": sorted(by_cat.items(), key=lambda x: -x[1]),
         "monthly_missing": list(monthly), "processing": any(p.status == P.PROCESSING for p in drafts),
@@ -362,6 +363,39 @@ def quick_edit(request, pk):
     p.save()
     audit.log("payments.quick_edit", target=p, before=before, after={"金額": p.amount, "振込先": p.bank}, user=request.user)
     return JsonResponse({"ok": True, "amount": p.amount})
+
+
+def _share_text(month, drafts, unpaid, paid, pr, sr, totals) -> str:
+    """代表の支払いを、LINEなどにそのまま貼れる文にする（どこに・何の支払いが・いくら・合計）。"""
+    def yen(v):
+        return f"{(v or 0):,}円"
+
+    def line(p):
+        extra = []
+        if p.due_date:
+            extra.append(f"期限 {p.due_date.month}/{p.due_date.day}")
+        if p.category:
+            extra.append(p.category)
+        return f"・{p.payee_name or '（請求元未確認）'} {yen(p.amount) if p.amount else '金額未入力'}" + (f"（{'・'.join(extra)}）" if extra else "")
+
+    today = timezone.localdate()
+    out = [f"【{month.month}月の支払い】{today.month}/{today.day}時点"]
+    unpaid_total = sum(p.amount or 0 for p in unpaid)
+    out += ["", f"■未払い {len(unpaid)}件 {yen(unpaid_total)}"] + [line(p) for p in unpaid]
+    if drafts:
+        out += ["", f"■確認待ち {len(drafts)}件 {yen(sum(p.amount or 0 for p in drafts))}"] + [line(p) for p in drafts]
+    if paid:
+        out += ["", f"■支払い済 {len(paid)}件 {yen(sum(p.amount or 0 for p in paid))}"] + [line(p) for p in paid]
+    if pr or sr:
+        out += ["", "■給与"]
+        if pr:
+            out.append(f"・個人事業主・インターン・代理店 {pr['count']}人 {yen(pr['amount'])}（振込 {pr['paid_count']}/{pr['count']}人）")
+        if sr:
+            out.append(f"・正社員 {sr['count']}人 {yen(sr['amount'])}（交通費・経費込み）")
+    out += ["", "━━━━━━━━", f"支出合計 {yen(totals['payments'])}", f"うち未払い {yen(totals['unpaid'])}"]
+    if drafts:
+        out.append(f"※確認待ち {len(drafts)}件は合計に入っていません")
+    return "\n".join(out)
 
 
 def ensure_monthly_reminders(month):

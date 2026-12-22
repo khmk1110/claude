@@ -9,6 +9,19 @@
 {% elif unpaid %}<div class="next-card"><b>次にやること</b><span>未払い {{ unpaid|length }}件・{{ unpaid_total|intcomma }}円</span></div>
 {% elif paid %}<div class="next-card is-done"><b>✓</b><span>この月の支払いはすべて済んでいます</span></div>{% endif %}
 
+<div class="share-copy">
+  <button type="button" class="btn" id="copy-share">📋 支払いの一覧を文でコピー</button>
+  <details class="more"><summary>コピーされる文を見る</summary><textarea id="share-text" rows="10" readonly style="width:100%;margin-top:8px">{{ share_text }}</textarea></details>
+</div>
+<script>
+document.getElementById('copy-share').addEventListener('click', function(){
+  var t = document.getElementById('share-text'), b = this;
+  function done(){ b.textContent = '✓ コピーしました（LINEなどに貼り付け）'; }
+  if (navigator.clipboard) navigator.clipboard.writeText(t.value).then(done, function(){ t.select(); document.execCommand('copy'); done(); });
+  else { t.select(); document.execCommand('copy'); done(); }
+});
+</script>
+
 <form method="post" action="{% url 'payments:upload' %}?month={{ month_param }}" enctype="multipart/form-data" class="xupload">{% csrf_token %}
   <label class="drop"><input type="file" name="files" multiple accept="image/*,.pdf" onchange="this.form.querySelector('.drop-text').textContent='読み取り中…';this.form.submit()">
     <span class="drop-icon">📄</span><span class="drop-text">請求書を読み込む（写真・PDF）</span></label>
