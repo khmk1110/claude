@@ -1656,3 +1656,20 @@ class FreeAdjustTests(TableScreenshotTests):
         self.assertContains(page, "キャンセル分")
         self.client.post("/payroll/adjust/?month=2026-11", {"delete": line.pk})
         self.assertFalse(st.lines.filter(name="キャンセル分").exists())
+
+
+class PropaneDenkiForEveryoneTests(TableScreenshotTests):
+    def test_anyone_can_add_propane_denki_at_electric_unit(self):
+        from .models import PayrollInput, Product
+
+        SalesCount.objects.create(member=self.b, month=NOV, kind="confirmed", count=10)
+        self.client.get("/payroll/?month=2026-11")
+        st = PayrollStatement.objects.get(member=self.b, month=NOV)
+        page = self.client.get(f"/payroll/review/?month=2026-11&st={st.pk}")
+        self.assertContains(page, "プロパン電気")  # 商品別の件数から追加できる
+        calc.set_input_override(st, PayrollInput.Key.UNIT_PRICE, 6000, reason="t")
+        p = Product.objects.get(code="propane_denki")
+        self.client.post(f"/payroll/review/{st.pk}/", {"action": "products", f"count_{p.pk}": "3"})
+        st.refresh_from_db()
+        line = st.lines.get(code="product_propane_denki_std")
+        self.assertEqual((line.unit_price, line.amount), (6000, 18000))  # 電気と同じ単価
