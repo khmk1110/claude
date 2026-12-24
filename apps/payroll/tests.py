@@ -1673,3 +1673,19 @@ class PropaneDenkiForEveryoneTests(TableScreenshotTests):
         st.refresh_from_db()
         line = st.lines.get(code="product_propane_denki_std")
         self.assertEqual((line.unit_price, line.amount), (6000, 18000))  # 電気と同じ単価
+
+
+class ToshigasDenkiForEveryoneTests(TableScreenshotTests):
+    def test_anyone_can_add_toshigas_denki_at_electric_unit(self):
+        from .models import PayrollInput, Product
+
+        SalesCount.objects.create(member=self.b, month=NOV, kind="confirmed", count=10)
+        self.client.get("/payroll/?month=2026-11")
+        st = PayrollStatement.objects.get(member=self.b, month=NOV)
+        self.assertContains(self.client.get(f"/payroll/review/?month=2026-11&st={st.pk}"), "都市ガス電気")
+        calc.set_input_override(st, PayrollInput.Key.UNIT_PRICE, 6000, reason="t")
+        p = Product.objects.get(code="toshigas_denki")
+        self.client.post(f"/payroll/review/{st.pk}/", {"action": "products", f"count_{p.pk}": "2"})
+        st.refresh_from_db()
+        line = st.lines.get(code="product_toshigas_denki_std")
+        self.assertEqual((line.unit_price, line.amount), (6000, 12000))
