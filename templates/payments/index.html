@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}会社の支払い{% endblock %}
+{% block topbar %}会社の支払い{% endblock %}
+{% block content %}
+{% include "payments/_head.html" %}
+
+{% if drafts %}<div class="next-card"><b>次にやること</b><span>確認待ち {{ drafts|length }}件</span><a class="btn btn-primary" href="#drafts">確認</a></div>
+{% elif unpaid %}<div class="next-card"><b>次にやること</b><span>未払い {{ unpaid|length }}件・{{ unpaid_total|intcomma }}円</span></div>
+{% elif paid %}<div class="next-card is-done"><b>✓</b><span>この月の支払いはすべて済んでいます</span></div>{% endif %}
+
+<div class="share-copy">
+  <button type="button" class="btn" id="copy-share">📋 支払いの一覧を文でコピー</button>
+  <details class="more"><summary>コピーされる文を見る</summary><textarea id="share-text" rows="10" readonly style="width:100%;margin-top:8px">{{ share_text }}</textarea></details>
+</div>
+<script>
+document.getElementById('copy-share').addEventListener('click', function(){
+  var t = document.getElementById('share-text'), b = this;
+  function done(){ b.textContent = '✓ コピーしました（LINEなどに貼り付け）'; }
+  if (navigator.clipboard) navigator.clipboard.writeText(t.value).then(done, function(){ t.select(); document.execCommand('copy'); done(); });
+  else { t.select(); document.execCommand('copy'); done(); }
+});
+</script>
+
+<form method="post" action="{% url 'payments:upload' %}?month={{ month_param }}" enctype="multipart/form-data" class="xupload">{% csrf_token %}
+  <label class="drop"><input type="file" name="files" multiple accept="image/*,.pdf" onchange="this.form.querySelector('.drop-text').textContent='読み取り中…';this.form.submit()">
+    <span class="drop-icon">📄</span><span class="drop-text">請求書を読み込む（写真・PDF）</span></label>
+</form>
+<div class="form-row" style="margin:8px 0 14px">
+  <a class="btn" href="{% url 'payments:new' %}?month={{ month_param }}">＋ 手で追加</a>
+  {% if monthly_missing %}<form method="post" action="{% url 'payments:add_monthly' %}?month={{ month_param }}">{% csrf_token %}
+    <button class="btn" type="submit">毎月の支払い（{{ monthly_missing|length }}件）</button></form>{% endif %}
+</div>
+
+{% if drafts %}
+<h2 id="drafts">確認待ち <span class="chip chip-warn">{{ drafts|length }}</span></h2>
+{% if retry_count %}<form method="post" action="{% url 'payments:reread_all' %}?month={{ month_param }}" style="margin-bottom:8px">{% csrf_token %}
+  <button class="btn" type="submit">読み取れなかった {{ retry_count }}件 をもう一度読み取る</button></form>{% endif %}
+{% if processing %}<div class="xprocessing"><div class="spinner sm"></div><div><b>読み取り中…</b><div class="small muted">{{ processing_count }}枚</div></div></div>
+<script>setTimeout(function(){location.reload()},6000)</script>{% endif %}
+<ul class="mlist pay-list" style="margin-bottom:16px">
+  {% for p in drafts %}
+  <li class="draft-row"><a class="mrow" href="{% if p.status != 'processing' %}{% url 'payments:edit' p.pk %}{% else %}#{% endif %}">
+    <span class="mmain"><b>{{ p.payee_name|default:"（請求元を確認）" }}</b>
+      {% if p.error_message %}<span class="small text-warn">⚠ {{ p.error_message }}</span>{% endif %}</span>
+    <span class="chev">›</span></a>
+    {% if p.status != 'processing' %}<div class="pay-extra pay-list">
+      <button type="button" class="tr-amt pay-amt" data-quick="{% url 'payments:quick_edit' p.pk %}" data-amount="{{ p.amount|default_if_none:'' }}">{% if p.amount %}{{ p.amount|intcomma }}<small>円</small>{% else %}金額（未入力）{% endif %} <span class="edit-ico">✎</span></button>
+      {% if p.file %}<a class="pay-file" href="{% url 'payments:file' p.pk %}" target="_blank" rel="noopener">📎 請求書を見る</a>{% endif %}
+      <button type="button" class="pay-del" data-del="{% url 'payments:quick_edit' p.pk %}" data-name="{{ p.payee_name }}">削除</button>
+    </div>{% endif %}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+
+{% if pr or sr %}
+<h2>給与 <span class="small muted" style="font-weight:normal">自動で入ります</span></h2>
+<ul class="tr-list pay-list">{% if pr %}{% include "payments/_payroll_row.html" %}{% endif %}{% if sr %}{% include "payments/_staff_row.html" %}{% endif %}</ul>
+{% endif %}
+
+<h2>未払い</h2>
+<ul class="tr-list pay-list">
+  {% for p in unpaid %}{% include "payments/_row.html" %}{% empty %}<li class="muted" style="padding:6px 2px">ありません</li>{% endfor %}
+</ul>
+
+{% if paid %}
+<details class="more" style="margin-top:18px"><summary>支払い済み（{{ paid|length }}件）</summary>
+<ul class="tr-list pay-list" style="margin-top:8px">{% for p in paid %}{% include "payments/_row.html" %}{% endfor %}</ul>
+</details>
+{% endif %}
+
+{% if by_cat %}
+<details class="more" style="margin-top:16px"><summary>分類ごとの合計</summary>
+  <ul class="plist">{% for c, v in by_cat %}<li class="prow"><div class="pmain">{{ c }}</div><div class="pamt">{{ v|intcomma }}<small>円</small></div></li>{% endfor %}</ul>
+</details>
+{% endif %}
+<p style="margin:14px 0 0"><a href="{% url 'payments:mail_setup' %}">📧 メール自動取り込みの設定 ›</a></p>
+<details class="more" style="margin-top:10px" {% if prefill %}open{% endif %}><summary>ほかの入れ方・保存</summary>
+  <form method="post" action="{% url 'payments:text_import' %}?month={{ month_param }}" style="margin-top:10px">{% csrf_token %}
+    <textarea name="text" rows="4" style="width:100%" placeholder="文で入れる（1行に1件）&#10;事務所の家賃 50,000円 毎月&#10;備品 3,000円 支払い済">{{ prefill }}</textarea>
+    <div class="form-row"><button class="btn" type="submit">文で取り込む</button></div>
+  </form>
+  <div class="form-row" style="margin-top:10px"><a class="btn" href="{% url 'payments:bulk' %}?month={{ month_param }}">✎ まとめて直す</a><a class="btn" href="?month={{ month_param }}&format=csv">CSVで保存</a></div>
+  <form method="post" action="{% url 'payments:import_sheet' %}?month={{ month_param }}" enctype="multipart/form-data" class="form-row">{% csrf_token %}
+    <input type="file" name="file" accept=".xlsx" required> <button class="btn" type="submit">今までの収支表（Excel）を取り込む</button></form>
+</details>
+
+<script>
+(() => {
+  const csrf = () => document.cookie.split("; ").find(c => c.startsWith("csrftoken="))?.split("=")[1];
+  document.querySelectorAll(".pay-list").forEach(list => list.addEventListener("click", async e => {
+    const d = e.target.closest("[data-del]");
+    if (d) {
+      e.preventDefault();
+      if (!confirm((d.dataset.name || "この支払い") + "を削除しますか？" + (d.dataset.paid ? "（支払い済みです）" : "") + "\n元に戻せません。")) return;
+      const res = await fetch(d.dataset.del, {method: "POST", headers: {"X-CSRFToken": csrf()}, body: new URLSearchParams({delete: "1"})});
+      if (!res.ok) { alert("削除できませんでした。"); return; }
+      location.reload();
+      return;
+    }
+    const q = e.target.closest("[data-quick]");
+    if (q) {
+      e.preventDefault();
+      const isBank = q.classList.contains("pay-bank");
+      const cur = isBank ? q.dataset.bank : q.dataset.amount;
+      const v = prompt(isBank ? "振込先（銀行・支店・口座・名義）" : "金額（円）", cur);
+      if (v === null) return;
+      const body = new URLSearchParams(isBank ? {bank: v} : {amount: v.replace(/[,円\s]/g, "")});
+      const res = await fetch(q.dataset.quick, {method: "POST", headers: {"X-CSRFToken": csrf()}, body});
+      if (!res.ok) { alert((await res.json().catch(() => ({}))).detail || "保存できませんでした。"); return; }
+      location.reload();
+      return;
+    }
+    const cp = e.target.closest("[data-copy-bank]");
+    if (cp) { e.preventDefault(); navigator.clipboard && navigator.clipboard.writeText(cp.dataset.copyBank).then(() => { cp.textContent = "コピーしました"; }); return; }
+    const b = e.target.closest(".tr-chk"); if (!b) return;
+    if (!b.dataset.url) return;  // 給与の行（自動）はリンクのまま開く
+    e.preventDefault();
+    if (!b.classList.contains("on")) {
+      // 払う前に、振込先と金額を見せて確かめる
+      const amt = (+b.dataset.amount || 0).toLocaleString("ja-JP");
+      const msg = (b.dataset.name || "") + " に " + amt + "円\n\n振込先：\n" + (b.dataset.bank || "（振込先が入っていません。請求書を見てください）") + "\n\n振り込みましたか？";
+      if (!confirm(msg)) return;
+    }
+    const li = b.closest(".tr-row"), on = !b.classList.contains("on");
+    b.disabled = true;
+    const res = await fetch(b.dataset.url, {method: "POST", headers: {"X-CSRFToken": csrf()}, body: new URLSearchParams({on: on ? "1" : "0"})});
+    b.disabled = false;
+    if (!res.ok) { alert("保存できませんでした。"); return; }
+    location.reload();
+  }));
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}初期設定・バックアップ{% endblock %}
+{% block content %}
+<div class="page-head"><div><p class="eyebrow">管理（代表者のみ）</p><h1>設定・バックアップ</h1></div></div>
+
+<form method="post" class="card" style="margin-bottom:16px">{% csrf_token %}<input type="hidden" name="action" value="issuer">
+  <b>明細書の発行者</b>
+  <p class="small muted">明細書の下に表示されます。</p>
+  <div class="form-grid">
+    <label>会社名<input name="issuer_company" value="{{ issuer.company }}"></label>
+    <label>代表取締役<input name="issuer_representative" value="{{ issuer.representative }}"></label>
+    <label>所在地<input name="issuer_address" value="{{ issuer.address }}"></label>
+    <label>TEL<input name="issuer_tel" value="{{ issuer.tel }}" inputmode="tel"></label>
+  </div>
+  <button class="btn btn-primary" type="submit">保存</button>
+</form>
+
+<div class="card" style="margin-bottom:16px">
+  <b>バックアップをダウンロード</b>
+  <p class="small muted">全データ（シフト・勤怠・給与・経費・資料ファイル・操作履歴）を1つのファイルで保存します。<b>月に1回</b>保存し、パソコンなど安全な場所に保管してください。</p>
+  {% if payroll_verified and expenses_verified %}
+  <form method="post" action="{% url 'backup' %}">{% csrf_token %}<button class="btn btn-primary" type="submit">バックアップをダウンロード</button></form>
+  {% else %}
+  <p class="attn small">先に{% if not payroll_verified %}<a href="{% url 'payroll:index' %}">給与・報酬</a>{% endif %}{% if not payroll_verified and not expenses_verified %}と{% endif %}{% if not expenses_verified %}<a href="{% url 'expenses:index' %}">資料・経費</a>{% endif %}を開いて、追加パスワードを入力してください。</p>
+  {% endif %}
+</div>
+
+<div class="card" style="margin-bottom:16px">
+  <b>初期設定の取り込み</b>
+  <p class="small muted">メンバー（番号・並び順・追加・削除）、カード対応表、チーム、個人別の給与項目をまとめて登録します。受け取った設定の文字を下の欄に貼り付けるか、ファイル（.json）を選んでください。給与・報酬の追加パスワードを入力してから実行してください。</p>
+  <form method="post" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="action" value="setupfile">
+    <textarea name="text" rows="5" style="width:100%" placeholder="ここに貼り付け">{{ pasted }}</textarea>
+    <div class="toolbar">
+      <input type="file" name="file" accept=".json,application/json" style="width:auto">
+      <label class="small"><input type="checkbox" name="apply" value="1" style="width:auto"> 登録する（チェックなしは確認のみ）</label>
+      <button class="btn btn-primary" type="submit">実行</button>
+    </div>
+  </form>
+</div>
+
+<div class="card" style="margin-bottom:16px">
+  <b>既存の給与計算ブックから取り込む（メンバー・単価表）</b>
+  <p class="small muted">「メンバーマスター」「単価表」シートを読み取ります。登録済みのメンバーは変更しません。同じ適用開始月の単価表がある場合は取り込みません。</p>
+  <form method="post" enctype="multipart/form-data" class="toolbar">{% csrf_token %}<input type="hidden" name="action" value="payroll">
+    <input type="file" name="file" accept=".xlsx" required style="width:auto">
+    <label class="small">単価表の適用開始月 <input type="month" name="effective_from" value="2026-01" style="width:auto" required></label>
+    <label class="small"><input type="checkbox" name="apply" value="1" style="width:auto"> 取り込む（チェックなしは確認のみ）</label>
+    <button class="btn-light" type="submit">実行</button>
+  </form>
+</div>
+
+<div class="card" style="margin-bottom:16px">
+  <b>既存のシフト表から取り込む</b>
+  <p class="small muted">「シフト入力」シートの年月・名前・入力方式・日付を読み取ります。姓だけの名前で同じ姓の人がいる場合は、メンバーの「別表記」を登録してから実行してください。</p>
+  <form method="post" enctype="multipart/form-data" class="toolbar">{% csrf_token %}<input type="hidden" name="action" value="shift">
+    <input type="file" name="file" accept=".xlsx" required style="width:auto">
+    <label class="small"><input type="checkbox" name="overwrite" value="1" style="width:auto"> 入力済みの月でも上書きする</label>
+    <label class="small"><input type="checkbox" name="apply" value="1" style="width:auto"> 取り込む（チェックなしは確認のみ）</label>
+    <button class="btn-light" type="submit">実行</button>
+  </form>
+</div>
+
+{% if can_restore %}
+<div class="card attnbox" style="margin-bottom:16px">
+  <b>バックアップから復元（データが空のときだけ表示）</b>
+  <p class="small">ダウンロードしたバックアップファイル（kanri-backup-….json.gz）から、全データを元に戻します。途中で失敗した場合は何も変更されません。</p>
+  <form method="post" enctype="multipart/form-data" class="toolbar" onsubmit="return confirm('バックアップから復元します。よろしいですか？')">{% csrf_token %}<input type="hidden" name="action" value="restore">
+    <input type="file" name="file" accept=".gz,.json" required style="width:auto"> <button class="btn btn-primary" type="submit">復元する</button></form>
+</div>
+{% endif %}
+
+{% if output %}<h2>結果</h2><pre class="card small" style="white-space:pre-wrap;{% if ok is False %}border-color:#b91c1c{% endif %}">{{ output }}</pre>{% endif %}
+
+<p class="small"><a href="/admin/">管理画面</a>（カード対応表・チーム・給与項目・ユーザーの登録）　<a href="{% url 'stepup_password_change' %}">追加パスワードの変更</a></p>
+{% endblock %}

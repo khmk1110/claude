@@ -1,0 +1,66 @@
+{% load static %}<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{% block title %}社内管理{% endblock %}｜{{ COMPANY_NAME }}</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body>
+{% if user.is_authenticated or public_page %}
+{% with cur_path=request.path %}
+{% if user.is_authenticated %}
+<div class="app">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">{{ COMPANY_NAME }}<small>シフト・勤怠・給与 管理</small></div>
+    <nav class="nav">
+      <a href="{% url 'dashboard' %}" class="{% if cur_path == '/' %}active{% endif %}"><span class="ico">🏠</span>ホーム</a>
+      <a href="{% url 'shifts:grid' %}" class="{% if cur_path|slice:':8' == '/shifts/' or cur_path|slice:':12' == '/attendance/' and cur_path|slice:':18' != '/attendance/leave/' %}active{% endif %}"><span class="ico">📅</span>シフト・勤怠</a>
+      <a href="{% url 'payroll:index' %}" class="{% if cur_path|slice:':9' == '/payroll/' %}active{% endif %}"><span class="ico">💴</span>給与・経費<span class="lock">{% if STEPUP_VERIFIED.payroll %}開{% else %}🔒{% endif %}</span></a>
+      <a href="{% url 'payments:index' %}" class="{% if cur_path|slice:':10' == '/payments/' %}active{% endif %}"><span class="ico">🏦</span>会社の支払い<span class="lock">{% if STEPUP_VERIFIED.payroll %}開{% else %}🔒{% endif %}</span></a>
+      <a href="{% url 'attendance:leave_list' %}" class="{% if cur_path|slice:':18' == '/attendance/leave/' %}active{% endif %}"><span class="ico">🌴</span>有給</a>
+      <a href="{% url 'members:list' %}" class="{% if cur_path|slice:':9' == '/members/' %}active{% endif %}"><span class="ico">👥</span>メンバー</a>
+      <a href="{% url 'setup' %}" class="{% if cur_path|slice:':10' == '/settings/' %}active{% endif %}"><span class="ico">⚙️</span>設定・バックアップ<span class="lock">{% if STEPUP_VERIFIED.payroll %}開{% else %}🔒{% endif %}</span></a>
+    </nav>
+    <div class="user">
+      <div class="strong">{% if request.is_guest %}ゲスト{% else %}{{ user }}{% endif %}</div>
+      {% if STEPUP_VERIFIED.payroll %}<form method="post" action="{% url 'stepup_close' 'payroll' %}">{% csrf_token %}<button class="btn-sm" title="次に開くときはパスワードを再入力">給与・設定を閉じる</button></form>{% endif %}
+      {% if request.is_guest %}<a class="btn-sm" href="{% url 'login' %}?login=1">ログイン</a>{% else %}<form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="btn-sm">ログアウト</button></form>{% endif %}
+    </div>
+  </aside>
+  <div class="scrim" onclick="document.body.classList.remove('nav-open')"></div>
+  <div class="main">
+    <header class="topbar">
+      <button type="button" aria-label="メニュー" onclick="document.body.classList.toggle('nav-open')">☰</button>
+      <span class="title">{% block topbar %}{{ COMPANY_NAME }}{% endblock %}</span>
+    </header>
+{% else %}
+<div class="public">
+  <header class="topbar public-top"><span class="title">{{ COMPANY_NAME }}</span><a class="btn-sm" href="{% url 'login' %}?login=1&next={{ request.get_full_path|urlencode }}">ログイン</a></header>
+{% endif %}
+    <main class="content">
+      {% if messages %}<div class="messages">{% for message in messages %}<div class="msg msg-{{ message.tags }}">{{ message }}</div>{% endfor %}</div>{% endif %}
+      {% block content %}{% endblock %}
+    </main>
+{% if user.is_authenticated %}
+  </div>
+  <nav class="bottom-nav">
+    <a href="{% url 'dashboard' %}" class="{% if cur_path == '/' %}active{% endif %}"><span class="ico">🏠</span>ホーム</a>
+    <a href="{% url 'shifts:grid' %}" class="{% if cur_path|slice:':8' == '/shifts/' or cur_path|slice:':12' == '/attendance/' and cur_path|slice:':18' != '/attendance/leave/' %}active{% endif %}"><span class="ico">📅</span>シフト</a>
+    <a href="{% url 'payroll:index' %}" class="{% if cur_path|slice:':9' == '/payroll/' %}active{% endif %}"><span class="ico">💴</span>給与</a>
+    <a href="{% url 'payments:index' %}" class="{% if cur_path|slice:':10' == '/payments/' %}active{% endif %}"><span class="ico">🏦</span>経費</a>
+    <a href="#" onclick="document.body.classList.toggle('nav-open');return false;"><span class="ico">☰</span>メニュー</a>
+  </nav>
+</div>
+{% else %}
+</div>
+{% endif %}
+{% endwith %}
+{% else %}
+<main class="content" style="max-width:440px;padding-top:56px">
+  {% if messages %}<div class="messages">{% for message in messages %}<div class="msg msg-{{ message.tags }}">{{ message }}</div>{% endfor %}</div>{% endif %}
+  {% block anon_content %}{% endblock %}
+</main>
+{% endif %}
+</body>
+</html>

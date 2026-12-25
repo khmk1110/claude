@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}正社員の給与｜{{ month|date:"n月" }}{% endblock %}
+{% block topbar %}給与・報酬{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>{{ month|date:"n月" }} 正社員の給与</h1></div>{% include "includes/monthnav.html" %}</div>
+{% include "payroll/_nav.html" %}
+
+<div class="tr-sum">
+  <div><div class="small muted">合計（給与＋交通費＋経費）</div><div class="xbig">{{ total|intcomma }}<small>円</small></div></div>
+  <div class="tr-progress small muted">件数などを入れて<br>「保存して計算」</div>
+</div>
+{% if open %}<div class="notice">⚠️ 確認待ちの経費が {{ open }}件 あります。<a href="{% url 'payroll:index' %}?month={{ month_param }}&step=2">経費で承認</a>すると合計に入ります。</div>{% endif %}
+
+<form method="post">{% csrf_token %}
+{% for r in rows %}
+<section class="card staff-card {% if not r.saved %}is-unsaved{% endif %}">
+  <div class="staff-head"><b>{{ r.member.name }}</b>
+    {% if r.month_no %}<span class="chip">入社{{ r.month_no }}か月目</span>{% endif %}
+    {% if not r.saved %}<span class="chip chip-open">未保存</span>{% endif %}
+    <span class="staff-total">{{ r.total|intcomma }}<small>円</small></span></div>
+
+  {% if r.officer %}
+  <div class="staff-inputs">
+    <label><span>役員報酬（固定）<small>役員は制度の自動計算をしません</small></span>
+      <div class="yen"><input name="fixed_{{ r.member.pk }}" value="{{ r.inp.fixed|default:''|intcomma }}" inputmode="numeric"><em>円</em></div></label>
+  </div>
+  <ul class="chk-list staff-breakdown">
+    <li><label class="chk"><input type="checkbox" name="chk_base_{{ r.member.pk }}" value="1" {% if r.items.0.checked %}checked{% endif %}><span>役員報酬</span></label><b class="amt">{{ r.salary|intcomma }}円</b></li>
+    <li><span class="chk"><span>交通費</span></span><b class="amt">{{ r.transport|intcomma }}円</b></li>
+    <li><span class="chk"><span>その他の経費</span></span><b class="amt">{{ r.other|intcomma }}円</b></li>
+  </ul>
+  <button class="linkbtn small" type="submit" name="officer_toggle" value="{{ r.member.pk }}:0" formnovalidate>役員ではない（制度で自動計算にする）</button>
+  {% else %}
+  <p class="staff-master small">{{ r.member.get_role_display }}・{% if r.member.has_car %}自家用車あり{% else %}自家用車なし{% endif %}・家賃 {% if r.member.rent_amount %}{{ r.member.rent_amount|intcomma }}円{% else %}未入力{% endif %}
+    <a href="{% url 'members:edit' r.member.pk %}">メンバー情報で変える ›</a></p>
+  <div class="staff-inputs">
+    <label><span>{{ prev|date:"n月" }}の獲得件数<small>有効件数</small></span>
+      <div class="yen"><input name="count_{{ r.member.pk }}" value="{{ r.inp.count|default_if_none:'' }}" inputmode="numeric"><em>件</em></div></label>
+    <label><span>{{ prev|date:"n月" }}の出勤日数<small>手当は22日以上が条件</small></span>
+      <div class="yen"><input name="days_{{ r.member.pk }}" value="{% if r.inp.days is not None %}{{ r.inp.days.normalize }}{% endif %}" inputmode="decimal"><em>日</em></div></label>
+    <label><span>サウナ手当</span><div class="yen"><input name="sauna_{{ r.member.pk }}" value="{{ r.inp.sauna|default:''|intcomma }}" inputmode="numeric"><em>円</em></div></label>
+    <label><span>本の手当</span><div class="yen"><input name="book_{{ r.member.pk }}" value="{{ r.inp.book|default:''|intcomma }}" inputmode="numeric"><em>円</em></div></label>
+    <label class="check"><input type="checkbox" name="prorate_{{ r.member.pk }}" value="1" {% if r.inp.prorate_days is not None %}checked{% endif %} data-prorate> 営業に出る前（基本給を日割り）</label>
+    <label class="prorate-days" {% if r.inp.prorate_days is None %}hidden{% endif %}><span>稼働日数</span>
+      <div class="yen"><input name="prorate_days_{{ r.member.pk }}" value="{% if r.inp.prorate_days is not None %}{{ r.inp.prorate_days.normalize }}{% endif %}" inputmode="decimal"><em>日</em></div></label>
+    <label><span>調整<small>その他の足し引き（マイナスも可）</small></span>
+      <div class="yen"><input name="adjust_{{ r.member.pk }}" value="{% if r.inp.adjust %}{{ r.inp.adjust }}{% endif %}" inputmode="numeric"><em>円</em></div></label>
+  </div>
+
+  <p class="small muted" style="margin:10px 0 4px">内訳（確かめたら□にチェック）</p>
+  <ul class="chk-list staff-breakdown">
+    {% for x in r.items %}<li>
+      <label class="chk"><input type="checkbox" name="chk_{{ x.key }}_{{ r.member.pk }}" value="1" {% if x.checked %}checked{% endif %}><span>{{ x.label }}</span></label>
+      <b class="amt">{{ x.value|intcomma }}円</b>
+      <div class="chk-hint">{{ x.note }}</div></li>{% endfor %}
+    {% if r.inp.adjust %}<li><span class="chk"><span>調整</span></span><b class="amt">{{ r.inp.adjust|intcomma }}円</b></li>{% endif %}
+    <li><span class="chk"><span>交通費</span></span><b class="amt">{{ r.transport|intcomma }}円</b><div class="chk-hint">経費で承認した分</div></li>
+    <li><span class="chk"><span>その他の経費</span></span><b class="amt">{{ r.other|intcomma }}円</b></li>
+  </ul>
+  <div class="staff-add small"><span>確認 {{ r.checked }}/{{ r.check_total }}</span>
+    <button class="linkbtn small" type="submit" name="officer_toggle" value="{{ r.member.pk }}:1" formnovalidate onclick="return confirm('{{ r.member.name|escapejs }}さんを役員（固定額・自動計算なし）にしますか？')">役員にする（固定額）</button></div>
+  {% endif %}
+</section>
+{% empty %}<p class="muted">この月の正社員はいません。</p>{% endfor %}
+<div class="wiz-bar-space"></div>
+{% if rows %}<div class="wiz-bar"><span class="small muted">合計 {{ total|intcomma }}円</span><button class="btn btn-next is-go" type="submit">保存して計算</button></div>{% endif %}
+</form>
+<script>
+document.querySelectorAll('[data-prorate]').forEach(function(c){ c.addEventListener('change', function(){
+  c.closest('.staff-inputs').querySelector('.prorate-days').hidden = !c.checked; }); });
+</script>
+<p class="small muted" style="margin-top:12px">役員は自動計算しません（役員報酬の固定額だけ）。決まり：基本給 1・2か月目25万／3か月目から28万、インセンティブ 60件1万〜120件18万（130件以上は10件ごとに+3万）、家賃補助 60〜69件1/4・70件以上1/3（上限4万）、車手当2万。役職手当・家賃補助・車手当は出勤22日以上が条件。役職・家賃・自家用車はメンバー情報で入れます。</p>
+{% endblock %}

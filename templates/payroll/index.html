@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}過去の明細{% endblock %}
+{% block topbar %}給与・報酬{% endblock %}
+{% block content %}
+<div class="page-head"><div><p class="eyebrow">給与・報酬</p><h1>{{ month|date:"Y年n月" }}分の明細</h1></div>{% include "includes/monthnav.html" %}</div>
+{% include "payroll/_nav.html" %}
+
+{% if rows %}
+<div class="xsummary" style="margin-top:0">
+  <div><div class="small muted">支払額の合計</div><div class="xbig">{{ total_net|intcomma }}<small>円</small></div></div>
+  <div class="small muted">確定 {{ counts.confirmed }} / {{ rows|length }}人{% if payment_date %}<br>支払日 {{ payment_date|date:"n月j日" }}{% endif %}</div>
+</div>
+<ul class="plist">
+  {% for r in rows %}
+  <li class="prow {% if r.st.needs_review %}prow-attn{% endif %}">
+    <div class="pmain"><a class="strong" href="{% url 'payroll:review' %}?month={{ month_param }}&st={{ r.st.pk }}">{{ r.st.member.name }}</a>
+      {% if r.st.is_confirmed %}<span class="chip chip-ok">確定</span>{% else %}<span class="chip">未確定</span>{% endif %}
+      {% if r.st.needs_review %}<span class="chip chip-warn">確定後に変更あり</span>{% endif %}</div>
+    <div class="pamt">{{ r.st.net_amount|default_if_none:"-"|intcomma }}<small>円</small></div>
+    <div class="pstate"><a class="small" href="{% url 'payroll:statement_pdf' r.st.pk %}" target="_blank">見る</a>　<a class="small" href="{% url 'payroll:statement_pdf' r.st.pk %}?download=1">ダウンロード</a></div>
+  </li>
+  {% endfor %}
+</ul>
+<details class="more" style="margin-top:14px"><summary>ダウンロード・支払日</summary>
+  <div class="form-row" style="margin-top:10px">
+    <a class="btn" href="{% url 'payroll:month_pdf' %}?month={{ month_param }}">全員分の明細（1人1つのPDF）</a>
+    <a class="btn" href="{% url 'payroll:export' 'xlsx' %}?month={{ month_param }}">Excel</a>
+    <a class="btn" href="{% url 'payroll:export' 'csv' %}?month={{ month_param }}">CSV</a>
+  </div>
+  {% if payment_date %}<form method="post" action="{% url 'payroll:month_action' %}" class="form-row">{% csrf_token %}<input type="hidden" name="month" value="{{ month_param }}"><input type="hidden" name="action" value="payment_date">
+    支払日 <input type="date" name="payment_date" value="{{ payment_date|date:'Y-m-d' }}" style="width:auto"> <button class="btn" type="submit">変更</button></form>{% endif %}
+</details>
+{% else %}
+<p class="muted">この月の明細はまだありません。<a href="{% url 'payroll:index' %}?month={{ month_param }}">今月の給与</a>から計算してください。</p>
+{% endif %}
+{% endblock %}

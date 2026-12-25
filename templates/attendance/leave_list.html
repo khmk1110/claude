@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}有給{% endblock %}
+{% block topbar %}有給{% endblock %}
+{% block content %}
+<div class="page-head"><div><p class="eyebrow">{{ today|date:"n月j日" }}時点</p><h1>有給の残り</h1></div></div>
+{% if pending %}
+<div class="notice notice-block"><b>承認待ち {{ pending|length }}件</b>
+  {% for r in pending %}<div><a href="{% url 'attendance:leave_member' r.member.pk %}">{{ r.member.name }}</a> {{ r.date|date:"n/j" }}（{{ r.days.normalize }}日）</div>{% endfor %}</div>
+{% endif %}
+<ul class="mlist">
+  {% for r in rows %}
+  <li><a class="mrow" href="{% url 'attendance:leave_member' r.member.pk %}">
+    <span class="mmain"><b>{{ r.member.name }}</b>
+      <span class="small muted">取得 {{ r.st.taken.normalize }}日{% if r.st.planned %}・予定 {{ r.st.planned.normalize }}日{% endif %}{% if r.st.next_grant %}・次回付与 {{ r.st.next_grant.0|date:"n/j" }}（{{ r.st.next_grant.1 }}日）{% endif %}</span>
+      {% if r.st.missing_statutory %}<span class="small text-warn">⚠ 付与が未登録です</span>{% elif not r.member.joined_on %}<span class="small text-warn">⚠ 入社日が未登録です</span>{% endif %}
+      {% for e in r.st.expiring_soon %}<span class="small text-warn">⏳ {{ e.1.normalize }}日が {{ e.0|date:"n/j" }} に消えます</span>{% endfor %}</span>
+    <span class="mbig">{{ r.st.remaining.normalize }}<small>日</small></span>
+    <span class="chev">›</span></a></li>
+  {% empty %}<li class="muted" style="padding:14px">有給管理の対象者がいません（メンバーの編集で「有給管理の対象」をオン）。</li>{% endfor %}
+</ul>
+{% endblock %}

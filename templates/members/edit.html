@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}{% if member.pk %}{{ member.name }}{% else %}メンバーを追加{% endif %}<script>
+(function(){
+  var sel = document.querySelector('[name=employment_type]');
+  function upd(){ document.querySelectorAll('.emp-only').forEach(function(el){ el.hidden = !sel || sel.value !== 'employee'; }); }
+  if (sel) { sel.addEventListener('change', upd); upd(); }
+})();
+</script>
+{% endblock %}
+{% block content %}
+<div class="page-head"><div><p class="eyebrow"><a href="{% url 'members:list' %}">メンバー</a></p>
+  <h1>{% if member.pk %}{{ member.name }}（番号 {{ member.member_no }}）{% else %}メンバーを追加{% endif %}</h1></div></div>
+<form method="post" class="card" style="max-width:640px">{% csrf_token %}
+  {% if form.non_field_errors %}<div class="msg msg-error">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+  {% for field in form %}
+  {% if field.name == "is_officer" %}<p class="emp-only emp-head"><b>正社員の給与のもと</b><span class="small muted">（ここで入れると、給与 › 正社員 に自動で反映）</span></p>{% endif %}
+  <div class="field {% if field.name == 'is_officer' or field.name == 'role' or field.name == 'has_car' or field.name == 'rent_amount' %}emp-only{% endif %}">
+    {% if field.field.widget.input_type == "checkbox" %}<label class="check">{{ field }} {{ field.label }}</label>
+    {% else %}<label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} <span class="text-danger">*</span>{% endif %}</label>{{ field }}{% endif %}
+    {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
+    {% for e in field.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+  </div>
+  {% endfor %}
+  {% if not member.pk %}<p class="muted small">メンバー番号は保存すると自動で付きます。</p>{% endif %}
+  <div class="form-actions"><button class="btn btn-primary" type="submit">保存する</button><a class="btn" href="{% url 'members:list' %}">戻る</a></div>
+</form>
+{% if can_delete %}
+<form method="post" action="{% url 'members:delete' member.pk %}" style="margin-top:16px" onsubmit="return confirm('{{ member.name|escapejs }}さんを削除します。{% if record_summary %}{{ record_summary|escapejs }}も一緒に消えます。{% endif %}元に戻せません。よろしいですか？')">{% csrf_token %}
+  <button class="btn btn-danger" type="submit">このメンバーを削除</button>
+  <p class="small muted" style="margin-top:6px">{% if record_summary %}一緒に消える記録：{{ record_summary }}。{% endif %}辞めた人は削除せず、在籍状況を「退職」にしてください（過去の給与・勤怠が残ります）。</p></form>
+{% endif %}
+<script>
+(function(){
+  var sel = document.querySelector('[name=employment_type]');
+  function upd(){ document.querySelectorAll('.emp-only').forEach(function(el){ el.hidden = !sel || sel.value !== 'employee'; }); }
+  if (sel) { sel.addEventListener('change', upd); upd(); }
+})();
+</script>
+{% endblock %}

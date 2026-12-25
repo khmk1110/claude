@@ -1,0 +1,9 @@
+{# 読み込んだ資料（写真・PDF）を見る。files: SourceFile の一覧 #}
+{% with fl=files %}{% if fl %}
+<details class="xfiles"><summary>📎 読み込んだ資料を見る（{{ fl|length }}）</summary>
+  <ul>{% for f in fl %}{% if f.file %}<li>
+    <a href="{% url 'payroll_expenses:download' f.pk %}" target="_blank" rel="noopener">
+      {% if f.file_format == "image" %}<img src="{% url 'payroll_expenses:download' f.pk %}" alt="" loading="lazy">{% else %}<span class="xfile-ico">📄</span>{% endif %}
+      <span>{{ f.original_name|truncatechars:28 }}<small>{{ f.uploaded_at|date:"n/j H:i" }}</small></span></a></li>{% endif %}{% endfor %}</ul>
+</details>
+{% endif %}{% endwith %}

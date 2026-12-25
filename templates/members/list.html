@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}メンバー{% endblock %}
+{% block topbar %}メンバー{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>メンバー</h1></div>
+  <div class="page-actions"><a class="btn btn-primary" href="{% url 'members:new' %}">＋ 追加</a></div></div>
+{% include "members/_tabs.html" with tab="list" %}
+<nav class="seg">
+  <a href="?status={{ status }}" class="{% if not emp %}on{% endif %}">全員</a>
+  {% for v, l in emp_choices %}<a href="?type={{ v }}&status={{ status }}" class="{% if v == emp %}on{% endif %}">{{ l }}</a>{% endfor %}
+</nav>
+<form method="get" class="search-row">
+  <input name="q" value="{{ q }}" placeholder="🔍 名前・番号で探す" type="search">
+  <details class="more filter"><summary>絞り込み</summary>
+    <div class="form-row" style="margin-top:8px">
+      <select name="type"><option value="">すべての区分</option>{% for v, l in emp_choices %}<option value="{{ v }}" {% if v == emp %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+      <select name="status"><option value="active" {% if status == "active" %}selected{% endif %}>在籍中</option><option value="retired" {% if status == "retired" %}selected{% endif %}>退職者</option><option value="all" {% if status == "all" %}selected{% endif %}>すべて</option></select>
+      <button class="btn" type="submit">表示</button>
+    </div>
+  </details>
+</form>
+<ul class="mlist">
+  {% for m in members %}
+  <li><a class="mrow" href="{% url 'members:edit' m.pk %}">
+    <span class="mno">{{ m.member_no }}</span>
+    <span class="mmain"><b>{{ m.name }}</b><span class="small muted">{{ m.get_employment_type_display }}{% if m.employment_type == "employee" %}{% if m.is_officer %}・役員{% else %}・{{ m.get_role_display }}{% if m.has_car %}・車あり{% endif %}{% if m.rent_amount %}・家賃{{ m.rent_amount }}円{% endif %}{% endif %}{% endif %}{% if m.paid_leave_target %}・有給管理{% endif %}{% if m.status != "active" %}・退職 {{ m.retired_on|date:"Y/n/j" }}{% endif %}</span></span>
+    <span class="chev">›</span></a></li>
+  {% empty %}<li class="muted" style="padding:14px">該当するメンバーがいません。</li>{% endfor %}
+</ul>
+{% endblock %}

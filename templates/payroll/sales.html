@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% load humanize kanri %}
+{% block title %}件数を直す{% endblock %}
+{% block topbar %}給与・報酬{% endblock %}
+{% block content %}
+<div class="page-head"><div><p class="eyebrow"><a href="{% url 'payroll:index' %}?month={{ month_param }}">← {{ month|date:"n月" }}分の給与</a></p><h1>件数を直す</h1></div>
+  <a class="btn btn-primary" href="{% url 'payroll:counts_import' %}?month={{ month_param }}">📷 スクショ・文から取り込む</a></div>
+
+<form method="post" onsubmit="if(this.dataset.sent)return false;this.dataset.sent=1;this.querySelectorAll('button[type=submit]').forEach(function(b){b.textContent='保存中…'})">{% csrf_token %}<input type="hidden" name="month" value="{{ month_param }}">
+<div class="table-wrap sticky-table"><table class="table counts-table">
+  <thead><tr><th>名前</th><th class="num">{{ prev|date:"n月" }}出勤<div class="small muted">シフトから</div></th><th class="num">{{ prev|date:"n月" }}獲得</th><th class="num">{{ month|date:"n月" }}入金確定</th><th class="num">単価<div class="small muted">直接入れる時だけ</div></th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr><td class="strong nowrap">{{ r.member.name }}{% if r.member.status != "active" %} <span class="chip">退職</span>{% endif %}
+      {% if not r.payroll %}<div class="small muted">正社員</div>{% elif r.unit %}<div class="small muted unit-hint">単価 <b>{{ r.unit|intcomma }}円</b>{% if r.unit_manual %}（手入力）{% endif %}{% if r.conf and not r.product_based %} × {{ r.conf }}件 = {{ r.unit|mul:r.conf|intcomma }}円{% endif %}</div>{% else %}<div class="small muted unit-hint">単価 -</div>{% endif %}</td>
+    <td class="num">{{ r.att|default_if_none:"-" }}</td>
+    <td class="num"><input name="acq_{{ r.member.pk }}" value="{{ r.acq }}" inputmode="numeric"></td>
+    <td class="num">{% if not r.payroll %}<span class="muted">-</span>{% elif r.product_based %}<span class="small muted">下の商品別へ</span>{% else %}<input name="conf_{{ r.member.pk }}" value="{{ r.conf }}" inputmode="numeric">{% endif %}</td>
+    <td class="num">{% if r.payroll %}<input name="unit_{{ r.member.pk }}" value="{{ r.unit_value }}" inputmode="numeric" class="unit-input {% if r.unit_manual %}is-manual{% endif %}" placeholder="{% if r.auto_unit %}{{ r.auto_unit }}{% else %}自動{% endif %}">{% else %}<span class="muted">-</span>{% endif %}</td>
+  </tr>
+  {% if r.product_based or r.common_with_count %}<tr class="sub"><td colspan="5">
+    <div class="sub-name">{{ r.member.name }}の商品別</div>
+    <ul class="prod-list" style="margin:2px 0">
+      {% for p, v in r.products %}<li><label>{{ p.name }}{% if p.code == "houmon_denki" %}<small>入金確定シートの件数</small>{% endif %}</label><div class="yen"><input name="prod_{{ p.code }}_{{ r.member.pk }}" value="{{ v }}" inputmode="numeric"><em>件</em></div></li>{% endfor %}
+      {% for p, v in r.common_with_count %}<li><label>{{ p.name }}</label><div class="yen"><input name="prod_{{ p.code }}_{{ r.member.pk }}" value="{{ v }}" inputmode="numeric"><em>件</em></div></li>{% endfor %}
+    </ul></td></tr>{% endif %}
+  {% empty %}<tr><td colspan="5" class="muted">対象のメンバーがいません。</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+<p class="small muted">単価は、ふだんは空欄（出勤日数と件数から自動）。事情でその月だけ決まった単価にする人だけ数字を入れてください。空にすると自動に戻ります。</p>
+<div class="review-bar"><span></span><button class="btn btn-primary" type="submit">保存して計算</button><span></span></div>
+</form>
+{% endblock %}
