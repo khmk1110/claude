@@ -746,3 +746,31 @@ details.step.done:not([open]){padding-top:10px;padding-bottom:10px}
 .pamt.neg{color:var(--danger)}
 .share-copy{margin:0 0 12px}
 .share-copy .btn{width:100%;justify-content:center}
+
+/* 件数の一覧（1人1枚のカード） */
+.cnt-sum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 8px}
+.cnt-sum>div{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column}
+.cnt-sum span{font-size:12px;color:var(--muted)}
+.cnt-sum b{font-size:22px}
+.cnt-prods{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.cnt-prods span{background:var(--primary-weak);color:var(--primary-dark);border-radius:999px;padding:3px 10px;font-size:12px}
+.cnt-card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:0 0 10px}
+.cnt-card.is-empty{opacity:.85}
+.cnt-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.cnt-name{font-size:16px}
+.cnt-unit{margin-left:auto;font-size:13px;color:var(--muted)}
+.cnt-unit b{color:var(--fg)}
+.cnt-unit em{font-style:normal;margin-left:4px;color:var(--warn);font-weight:700}
+.cnt-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.cnt-cell{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted);font-weight:600}
+.cnt-cell.ro b{font-size:20px;color:var(--fg)}
+.cnt-cell input.is-manual{border-color:var(--warn);background:var(--warn-weak);font-weight:700}
+.cnt-prod-title{margin:10px 0 4px;font-size:12px;font-weight:700;color:var(--muted)}
+.cnt-prod{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.cnt-prod li{display:grid;grid-template-columns:1fr 120px;align-items:center;gap:8px;font-size:14px}
+.cnt-prod li small{display:block;font-size:11px;color:var(--muted)}
+.cnt-add{margin-top:8px;font-size:13px}
+.cnt-add summary{cursor:pointer;color:var(--primary-dark)}
+.cnt-add .cnt-prod{margin-top:6px}
+.cnt-group{margin-top:10px}
+.cnt-group .cnt-card{margin-top:8px}

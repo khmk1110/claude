@@ -1,0 +1,29 @@
+{% load humanize kanri %}
+<section class="cnt-card {% if not r.has_any %}is-empty{% endif %}">
+  <div class="cnt-head">
+    <b class="cnt-name">{{ r.member.name }}</b>
+    {% if r.member.status != "active" %}<span class="chip">退職</span>{% endif %}
+    {% if not r.payroll %}<span class="chip">正社員</span>{% elif r.product_based %}<span class="chip">商品別</span>{% endif %}
+    {% if r.payroll %}<span class="cnt-unit">単価 <b>{% if r.unit %}{{ r.unit|intcomma }}円{% else %}-{% endif %}</b>{% if r.unit_manual %}<em>手入力</em>{% endif %}{% if r.unit and r.conf and not r.product_based %} × {{ r.conf }}件 = <b>{{ r.unit|mul:r.conf|intcomma }}円</b>{% endif %}</span>{% endif %}
+  </div>
+  <div class="cnt-grid">
+    {% if r.payroll %}<div class="cnt-cell ro"><span>{{ prev|date:"n月" }}の出勤</span><b>{{ r.att|default_if_none:"-" }}<small>日</small></b></div>{% endif %}
+    <label class="cnt-cell"><span>{{ prev|date:"n月" }}の獲得</span><div class="yen"><input name="acq_{{ r.member.pk }}" value="{{ r.acq }}" inputmode="numeric"><em>件</em></div></label>
+    {% if r.payroll %}
+      {% if r.product_based %}<div class="cnt-cell ro"><span>{{ month|date:"n月" }}の入金確定</span><b>{{ r.prod_total }}<small>件</small></b><small class="muted">下の商品別の合計</small></div>
+      {% else %}<label class="cnt-cell"><span>{{ month|date:"n月" }}の入金確定</span><div class="yen"><input name="conf_{{ r.member.pk }}" value="{{ r.conf }}" inputmode="numeric"><em>件</em></div></label>{% endif %}
+      <label class="cnt-cell"><span>単価（その月だけ）</span><div class="yen"><input name="unit_{{ r.member.pk }}" value="{{ r.unit_value }}" inputmode="numeric" class="{% if r.unit_manual %}is-manual{% endif %}" placeholder="{% if r.auto_unit %}{{ r.auto_unit }}{% else %}自動{% endif %}"><em>円</em></div></label>
+    {% endif %}
+  </div>
+  {% if r.products or r.common_with_count %}
+  <div class="cnt-prod-title">商品別の件数</div>
+  <ul class="cnt-prod">
+    {% for p, v in r.products %}<li><span>{{ p.name }}{% if p.code == "houmon_denki" %}<small>入金確定シートの残り</small>{% endif %}</span><div class="yen"><input name="prod_{{ p.code }}_{{ r.member.pk }}" value="{{ v }}" inputmode="numeric"><em>件</em></div></li>{% endfor %}
+    {% for p, v in r.common_with_count %}<li><span>{{ p.name }}</span><div class="yen"><input name="prod_{{ p.code }}_{{ r.member.pk }}" value="{{ v }}" inputmode="numeric"><em>件</em></div></li>{% endfor %}
+  </ul>
+  {% endif %}
+  {% if r.common_rest %}
+  <details class="cnt-add"><summary>＋ 商品を追加（{% for p in r.common_rest %}{{ p.name }}{% if not forloop.last %}・{% endif %}{% endfor %}）</summary>
+    <ul class="cnt-prod">{% for p in r.common_rest %}<li><span>{{ p.name }}</span><div class="yen"><input name="prod_{{ p.code }}_{{ r.member.pk }}" value="" inputmode="numeric"><em>件</em></div></li>{% endfor %}</ul>
+  </details>{% endif %}
+</section>

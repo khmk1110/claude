@@ -1513,9 +1513,28 @@ def sales(request):
             "products": [(p, val(SalesCount.Kind.CONFIRMED, p)) for p in own + ([c for c in common_products if c not in own] if own else [])],
             "common_with_count": [(p, val(SalesCount.Kind.CONFIRMED, p)) for p in common_products
                                   if not own and val(SalesCount.Kind.CONFIRMED, p) != ""] if payroll else [],
+            # まだ件数のない商品（プロパン電気など）も、ここから追加できるように
+            "common_rest": [p for p in common_products if not own and val(SalesCount.Kind.CONFIRMED, p) == ""] if payroll else [],
         })
+    for r in rows:
+        prod_counts = [v for _, v in r["products"] + r["common_with_count"] if v not in ("", None)]
+        r["has_any"] = any(v not in ("", None) for v in (r["acq"], r["conf"])) or bool(prod_counts)
+        r["prod_total"] = sum(int(v) for v in prod_counts)
+    # 上に出す合計（何の件数が全部で何件か）
+    totals = {"conf": sum(int(r["conf"]) for r in rows if r["payroll"] and r["conf"] not in ("", None)),
+              "acq": sum(int(r["acq"]) for r in rows if r["acq"] not in ("", None)),
+              "people": sum(1 for r in rows if r["payroll"] and r["has_any"])}
+    prod_totals = {}
+    for r in rows:
+        for p_, v in r["products"] + r["common_with_count"]:
+            if v not in ("", None):
+                prod_totals[p_.name] = prod_totals.get(p_.name, 0) + int(v)
     return render(request, "payroll/sales.html", {
         **month_context(month), "prev": pm, "rows": rows, "common_products": common_products,
+        "pay_rows": [r for r in rows if r["payroll"] and r["has_any"]],
+        "empty_rows": [r for r in rows if r["payroll"] and not r["has_any"]],
+        "staff_rows": [r for r in rows if not r["payroll"]],
+        "totals": totals, "prod_totals": sorted(prod_totals.items(), key=lambda x: -x[1]),
     })
 
 @payroll_view
