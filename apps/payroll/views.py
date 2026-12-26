@@ -1000,6 +1000,7 @@ def month_home(request):
         ("アプリ手数料4,000円を引いた（個人事業主）", all("app_fee" in {l.code for l in st.lines.all()} for st in contractors)),
         ("ガソリン代・交通費の確認待ちがない", open_recs == 0),
     ]
+    sent_ids = set(StatementDelivery.objects.filter(statement__in=sts, sent_at__isnull=False).values_list("statement_id", flat=True))
     return render(request, "payroll/month_home.html", {
         **month_context(month), "prev": pm, "members": members, "acq": len(acq), "conf": len(conf), "rows": rows,
         "exp": exp, "open_recs": open_recs, "errors": errors, "nxt": nxt, "steps": steps, "cur": cur, "step": step, "need_acq": need_acq, "no_pay": no_pay,
@@ -1013,7 +1014,8 @@ def month_home(request):
         "zip_confirmed_url": reverse("payroll:month_pdf") + f"?month={month:%Y-%m}",
         # 確定した明細だけ（1人1つのPDF）。LINEなどでまとめて送る用
         "person_files": [(st, [(reverse("payroll:statement_pdf", args=[st.pk]) + "?download=1",
-                                slip_filename(st) if st.is_confirmed else slip_filename(st).replace(".pdf", "_確認用.pdf"))])
+                                slip_filename(st) if st.is_confirmed else slip_filename(st).replace(".pdf", "_確認用.pdf"))],
+                          st.pk in sent_ids)
                          for st in sts if (st.net_amount or 0) > 0],
         "share_confirmed": [(reverse("payroll:statement_pdf", args=[st.pk]) + "?download=1", slip_filename(st))
                             for st in sts if st.is_confirmed and (st.net_amount or 0) > 0],
@@ -2160,3 +2162,20 @@ def month_adjust(request):
     except (ValueError, ImmutableAfterConfirmError) as e:
         messages.error(request, str(e))
     return redirect(go)
+
+
+@payroll_view
+@require_POST
+def mark_slip_sent(request, pk):
+    """1人ずつLINEで送った時の記録（明細送付済み）。"""
+    from django.http import JsonResponse
+    from django.utils import timezone
+
+    from .models import StatementDelivery
+
+    st = get_object_or_404(PayrollStatement, pk=pk)
+    d, _ = StatementDelivery.objects.get_or_create(statement=st)
+    d.sent_at, d.sent_by = timezone.now(), request.user
+    d.save(update_fields=["sent_at", "sent_by"])
+    audit.log("payroll.slip_sent", target=st, user=request.user)
+    return JsonResponse({"ok": True})

@@ -1,48 +1,65 @@
-{# 明細PDFをスマホの共有（LINE・Googleドライブなど）で送る。開いた時にPDFを用意しておき、1回押すだけで送り先を選べる。 #}
-<div class="share-pdfs" data-files='[{% for u, n in files %}{"url":"{{ u }}","name":"{{ n|escapejs }}"}{% if not forloop.last %},{% endif %}{% endfor %}]' data-zip="{{ zip_url|default:'' }}" data-mark="{{ mark|default:'' }}">
-  <button type="button" class="btn {% if compact %}btn-sm share-sm{% else %}btn-primary btn-big{% endif %}" data-share disabled>{% if compact %}用意中…{% else %}PDFを用意しています…{% endif %}</button>
+{# 明細PDFをスマホの共有（LINE・Googleドライブなど）で送る。PDFと一緒に「お疲れ様です！今月の給与明細になります。」を送る。
+   compact（1人ずつ）の時：送ったら「✓ 送信済」にして、次の人のPDFを用意しておく（次は1回押すだけ）。 #}
+<div class="share-pdfs" data-files='[{% for u, n in files %}{"url":"{{ u }}","name":"{{ n|escapejs }}"}{% if not forloop.last %},{% endif %}{% endfor %}]'
+     data-zip="{{ zip_url|default:'' }}" data-mark="{{ mark|default:'' }}" data-sent-url="{{ sent_url|default:'' }}"{% if compact %} data-compact="1"{% endif %}>
+  <button type="button" class="btn {% if compact %}btn-sm share-sm{% else %}btn-primary btn-big{% endif %} {% if sent %}is-sent{% endif %}" data-share disabled>{% if compact %}{% if sent %}✓ 送信済{% else %}用意中…{% endif %}{% else %}PDFを用意しています…{% endif %}</button>
   <div class="small muted" data-share-msg></div>
 </div>
 <script>
 (function(){
+  var MESSAGE = 'お疲れ様です！今月の給与明細になります。';
   var box = document.currentScript.previousElementSibling, btn = box.querySelector('[data-share]'), msg = box.querySelector('[data-share-msg]');
-  var list = JSON.parse(box.dataset.files || '[]'), files = null, label = '{{ label|escapejs }}';
+  var list = JSON.parse(box.dataset.files || '[]'), files = null, label = '{{ label|escapejs }}', compact = !!box.dataset.compact;
+  var sentBefore = btn.classList.contains('is-sent');
   function csrf(){ var m = document.cookie.match(/csrftoken=([^;]+)/); return m ? m[1] : ''; }
-  function ready(){ btn.disabled = false; btn.textContent = list.length > 1 ? label + '（' + list.length + '人分）' : label; }
-  var lazy = {{ compact|yesno:"true,false" }};
+  function ready(){ btn.disabled = false; if (!sentBefore) btn.textContent = list.length > 1 ? label + '（' + list.length + '人分）' : label; }
   function load(){
     return Promise.all(list.map(function(x){ return fetch(x.url, {credentials: 'same-origin'}).then(function(r){ if(!r.ok) throw 0; return r.blob(); })
       .then(function(b){ return new File([b], x.name, {type: 'application/pdf'}); }); }))
-      .then(function(fs){ files = navigator.canShare({files: fs}) ? fs : null; });
+      .then(function(fs){ files = navigator.canShare && navigator.canShare({files: fs}) ? fs : null; });
   }
-  if (!navigator.canShare || lazy) { ready(); }
+  box._prepare = function(){ if (files || !navigator.canShare) { ready(); return; } btn.disabled = true; btn.textContent = '用意中…';
+    load().then(ready, function(){ files = null; ready(); }); };
+  // 1人ずつの時は、最初の未送信の人だけ先に用意する（全員分を一度に作ると重いため）
+  if (!navigator.canShare) ready();
+  else if (!compact) box._prepare();
   else {
-    Promise.all(list.map(function(x){ return fetch(x.url, {credentials: 'same-origin'}).then(function(r){ if(!r.ok) throw 0; return r.blob(); })
-      .then(function(b){ return new File([b], x.name, {type: 'application/pdf'}); }); }))
-      .then(function(fs){ files = navigator.canShare({files: fs}) ? fs : null; ready(); })
-      .catch(function(){ files = null; ready(); });
+    ready();
+    var all = Array.prototype.slice.call(document.querySelectorAll('.share-pdfs[data-compact]'));
+    var first = all.filter(function(b){ return !b.querySelector('[data-share]').classList.contains('is-sent'); })[0];
+    if (first === box) setTimeout(box._prepare, 0);
   }
   btn.addEventListener('click', async function(){
-    if (lazy && !files && navigator.canShare) {  // 1人分：押した時に用意して、もう一度押すと送り先を選べる
+    if (!files && navigator.canShare) {  // まだ用意できていない時：用意して、もう一度押してもらう
       btn.disabled = true; btn.textContent = '用意中…';
       try { await load(); } catch (e) { files = null; }
       btn.disabled = false;
       if (files) { btn.textContent = '送り先を選ぶ'; return; }
-      btn.textContent = label;
     }
-    if (files) {
-      try { await navigator.share({files: files, title: '明細書'}); }
-      catch (e) { if (e.name === 'AbortError') return; msg.textContent = '送れませんでした。もう一度押してください。'; return; }
-      if (box.dataset.mark) {
-        var f = document.createElement('form'); f.method = 'post'; f.action = box.dataset.mark.split('|')[0];
-        box.dataset.mark.split('|').slice(1).forEach(function(kv){ var p = kv.split('='), i = document.createElement('input'); i.type = 'hidden'; i.name = p[0]; i.value = decodeURIComponent(p[1]); f.appendChild(i); });
-        var c = document.createElement('input'); c.type = 'hidden'; c.name = 'csrfmiddlewaretoken'; c.value = csrf(); f.appendChild(c);
-        document.body.appendChild(f); f.submit();
-      }
+    if (!files) { location.href = box.dataset.zip || (list[0] && list[0].url) || '#'; return; }
+    try { await navigator.share({files: files, text: MESSAGE}); }
+    catch (e) { if (e.name === 'AbortError') return; msg.textContent = '送れませんでした。もう一度押してください。'; return; }
+    if (box.dataset.sentUrl) {  // 送った記録を残す
+      fetch(box.dataset.sentUrl, {method: 'POST', headers: {'X-CSRFToken': csrf()}, credentials: 'same-origin'}).catch(function(){});
+    }
+    if (compact) {
+      btn.classList.add('is-sent'); sentBefore = true; btn.textContent = '✓ 送信済';
+      // 次の未送信の人へ：PDFを用意して、ボタンを目立たせる
+      var all = Array.prototype.slice.call(document.querySelectorAll('.share-pdfs[data-compact]'));
+      var next = all.slice(all.indexOf(box) + 1).filter(function(b){ return !b.querySelector('[data-share]').classList.contains('is-sent'); })[0];
+      if (next) {
+        next.closest('li') && next.closest('li').scrollIntoView({behavior: 'smooth', block: 'center'});
+        next.querySelector('[data-share]').classList.add('is-next');
+        next._prepare && next._prepare();
+      } else { msg.textContent = '全員に送りました'; }
       return;
     }
-    // 共有できない端末（パソコンなど）は、まとめてダウンロード
-    location.href = box.dataset.zip || (list[0] && list[0].url) || '#';
+    if (box.dataset.mark) {
+      var f = document.createElement('form'); f.method = 'post'; f.action = box.dataset.mark.split('|')[0];
+      box.dataset.mark.split('|').slice(1).forEach(function(kv){ var p = kv.split('='), i = document.createElement('input'); i.type = 'hidden'; i.name = p[0]; i.value = decodeURIComponent(p[1]); f.appendChild(i); });
+      var c = document.createElement('input'); c.type = 'hidden'; c.name = 'csrfmiddlewaretoken'; c.value = csrf(); f.appendChild(c);
+      document.body.appendChild(f); f.submit();
+    }
   });
 })();
 </script>

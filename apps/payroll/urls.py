@@ -29,4 +29,5 @@ urlpatterns = [
     path("<int:pk>/", views.detail, name="detail"),
     path("<int:pk>/action/", views.detail_action, name="detail_action"),
     path("<int:pk>/pdf/", views.statement_pdf, name="statement_pdf"),
+    path("<int:pk>/sent/", views.mark_slip_sent, name="mark_slip_sent"),
 ]

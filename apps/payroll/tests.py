@@ -1689,3 +1689,16 @@ class ToshigasDenkiForEveryoneTests(TableScreenshotTests):
         st.refresh_from_db()
         line = st.lines.get(code="product_toshigas_denki_std")
         self.assertEqual((line.unit_price, line.amount), (6000, 12000))
+
+
+class SlipSentTests(TableScreenshotTests):
+    def test_mark_sent_and_message(self):
+        from .models import StatementDelivery
+
+        st = PayrollStatement.objects.create(member=self.a, month=NOV, employment_type="contractor")
+        self.assertEqual(self.client.post(f"/payroll/{st.pk}/sent/").status_code, 200)
+        self.assertIsNotNone(StatementDelivery.objects.get(statement=st).sent_at)
+        PayrollStatement.objects.filter(pk=st.pk).update(status="confirmed", net_amount=1000, snapshot={"lines": []})
+        page = self.client.get("/payroll/?month=2026-11&step=5")
+        self.assertContains(page, "お疲れ様です！今月の給与明細になります。")
+        self.assertContains(page, "✓ 送信済")

@@ -774,3 +774,5 @@ details.step.done:not([open]){padding-top:10px;padding-bottom:10px}
 .cnt-add .cnt-prod{margin-top:6px}
 .cnt-group{margin-top:10px}
 .cnt-group .cnt-card{margin-top:8px}
+.share-sm.is-sent{background:var(--ok-weak);border-color:#b7e2c6;color:var(--ok)}
+.share-sm.is-next{background:var(--primary);border-color:var(--primary);color:#fff;font-weight:700}
