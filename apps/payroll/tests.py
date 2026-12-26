@@ -1304,13 +1304,13 @@ class StatementChecklistTests(TableScreenshotTests):
         self.client.post("/payroll/action/", {"month": "2026-11", "action": "calculate_all"})
         st = PayrollStatement.objects.get(member=self.a, month=NOV)
         page = self.client.get(f"/payroll/review/?month=2026-11&st={st.pk}")
-        self.assertContains(page, "リーダー手当が入っているか")
+        self.assertNotContains(page, "リーダー手当が入っているか")  # リーダーでない人には出さない
         self.assertContains(page, "ほかに引くもの")
         from .views import confirm_checks
         self.assertTrue(any("確認チェック" in b for b in confirm_checks(st)[0]))
         r = self.client.post(f"/payroll/review/{st.pk}/", {"action": "checks", "chk_leader": "1", "chk_gas": "1", "chk_deduct": "1"},
                              HTTP_X_REQUESTED_WITH="fetch")
-        self.assertEqual(r.json()["done"], 3)
+        self.assertEqual(r.json()["done"], 2)
         st.refresh_from_db()
         self.assertFalse(any("確認チェック" in b for b in confirm_checks(st)[0]))
 
@@ -1702,3 +1702,24 @@ class SlipSentTests(TableScreenshotTests):
         page = self.client.get("/payroll/?month=2026-11&step=5")
         self.assertContains(page, "お疲れ様です！今月の給与明細になります。")
         self.assertContains(page, "✓ 送信済")
+
+
+class CheckAllTests(TableScreenshotTests):
+    def test_check_all_and_leader_check_only_for_leaders(self):
+        from .models import Team, TeamMembership
+        from .views import checks_for, confirm_checks
+
+        team = Team.objects.create(name="A", kind=Team.Kind.SALES, leader=self.a)
+        TeamMembership.objects.create(team=team, member=self.b, start_month=date(2026, 1, 1))
+        for m in (self.a, self.b):
+            SalesCount.objects.create(member=m, month=NOV, kind="confirmed", count=5)
+        self.client.get("/payroll/?month=2026-11")
+        st_a = PayrollStatement.objects.get(member=self.a, month=NOV)
+        st_b = PayrollStatement.objects.get(member=self.b, month=NOV)
+        self.assertIn("leader", [k for k, _ in checks_for(st_a)])
+        self.assertNotIn("leader", [k for k, _ in checks_for(st_b)])  # リーダー手当の確認はリーダーだけ
+        self.assertContains(self.client.get("/payroll/?month=2026-11&step=3"), "全員分確認した")
+        self.client.post("/payroll/action/", {"month": "2026-11", "action": "check_all"})
+        for st in (st_a, st_b):
+            st.refresh_from_db()
+            self.assertFalse(any("確認チェック" in b for b in confirm_checks(st)[0]))

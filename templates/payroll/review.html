@@ -1,31 +1,7 @@
 {% extends "base.html" %}
 {% load humanize %}
-{% block title %}1人ずつ確認｜{{ month|date:"n月" }}分<script>
-(function(){
-  var f = document.querySelector('[data-checks]'); if (!f) return;
-  var all = function(){ return [].every.call(f.querySelectorAll('input[type=checkbox]'), function(c){ return c.checked; }); };
-  var was = all();
-  f.addEventListener('change', function(){
-    fetch(f.action, {method: 'POST', body: new FormData(f), headers: {'x-requested-with': 'fetch'}, credentials: 'same-origin'})
-      .then(function(r){ return r.json(); }).then(function(d){ if ((d.done === d.total) !== was) location.reload(); })
-      .catch(function(){ f.submit(); });
-  });
-})();
-</script>
-{% endblock %}
-{% block topbar %}給与・報酬<script>
-(function(){
-  var f = document.querySelector('[data-checks]'); if (!f) return;
-  var all = function(){ return [].every.call(f.querySelectorAll('input[type=checkbox]'), function(c){ return c.checked; }); };
-  var was = all();
-  f.addEventListener('change', function(){
-    fetch(f.action, {method: 'POST', body: new FormData(f), headers: {'x-requested-with': 'fetch'}, credentials: 'same-origin'})
-      .then(function(r){ return r.json(); }).then(function(d){ if ((d.done === d.total) !== was) location.reload(); })
-      .catch(function(){ f.submit(); });
-  });
-})();
-</script>
-{% endblock %}
+{% block title %}1人ずつ確認｜{{ month|date:"n月" }}分{% endblock %}
+{% block topbar %}給与・報酬{% endblock %}
 {% block content %}
 <div class="page-head"><div><p class="eyebrow"><a href="{% url 'payroll:index' %}?month={{ month_param }}">← {{ month|date:"n月" }}分の給与</a></p><h1>1人ずつ確認</h1></div>
   <span class="chip {% if confirmed_count == sts|length %}chip-ok{% endif %}">確定 {{ confirmed_count }} / {{ sts|length }}人</span></div>

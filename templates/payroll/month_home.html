@@ -58,10 +58,17 @@
   {% url 'payroll:month_action' as act %}
   {% include "payroll/_share_pdfs.html" with files=share_files label="確認用PDFをLINEで送る" zip_url=zip_all_url mark=act|add:"|month="|add:month_param|add:"|action=mark_review_sent|next=/payroll/%3Fmonth%3D"|add:month_param|add:"%26step%3D4" %}
   {% if pmonth.review_sent_at %}<p class="wiz-sub ok">✓ {{ pmonth.review_sent_at|date:"n/j H:i" }} に送りました</p>{% endif %}
+
   <details class="more" style="margin-top:12px"><summary>1人ずつ送る</summary>
     <ul class="send-list">{% for st, f, was_sent in person_files %}<li><span>{{ st.member.name }}{% if st.is_confirmed %} <span class="chip chip-ok">確定</span>{% endif %}</span>
       {% include "payroll/_share_pdfs.html" with files=f label="LINEで送る" compact=True %}</li>{% endfor %}</ul>
   </details>
+  {% endif %}
+
+  {% if rows %}
+  <form method="post" action="{% url 'payroll:month_action' %}" style="margin-top:10px" onsubmit="return confirm('全員分の明細を確認した、にしますか？')">{% csrf_token %}
+    <input type="hidden" name="month" value="{{ month_param }}"><input type="hidden" name="action" value="check_all"><input type="hidden" name="next" value="/payroll/?month={{ month_param }}&step=4">
+    <button class="btn btn-ok btn-big" type="submit">✓ 全員分確認した</button></form>
   {% endif %}
 
 {% elif step == 4 %}

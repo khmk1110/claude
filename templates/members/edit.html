@@ -1,12 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{% if member.pk %}{{ member.name }}{% else %}メンバーを追加{% endif %}<script>
-(function(){
-  var sel = document.querySelector('[name=employment_type]');
-  function upd(){ document.querySelectorAll('.emp-only').forEach(function(el){ el.hidden = !sel || sel.value !== 'employee'; }); }
-  if (sel) { sel.addEventListener('change', upd); upd(); }
-})();
-</script>
-{% endblock %}
+{% block title %}{% if member.pk %}{{ member.name }}{% else %}メンバーを追加{% endif %}{% endblock %}
 {% block content %}
 <div class="page-head"><div><p class="eyebrow"><a href="{% url 'members:list' %}">メンバー</a></p>
   <h1>{% if member.pk %}{{ member.name }}（番号 {{ member.member_no }}）{% else %}メンバーを追加{% endif %}</h1></div></div>

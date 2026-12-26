@@ -454,6 +454,12 @@ STATEMENT_CHECKS = (
 )
 
 
+def checks_for(st):
+    """その人に必要な確認チェック。リーダー手当はチームのリーダー（リーダー手当がある人）だけ。"""
+    is_leader = st.member.led_teams.filter(is_active=True).exists()
+    return [(k, label) for k, label in STATEMENT_CHECKS if k != "leader" or is_leader]
+
+
 def statement_check_items(st):
     """1人ずつ確認の「確認チェック」。今の明細の中身をヒントとして出す。"""
     lines = list(st.lines.all())
@@ -467,7 +473,7 @@ def statement_check_items(st):
         "deduct": "・".join(f"{l.name} {yen(l.amount or 0)}" for l in ded) or "引くものはありません",
     }
     checks = st.checks or {}
-    return [{"key": k, "label": label, "hint": hints[k], "checked": bool(checks.get(k))} for k, label in STATEMENT_CHECKS]
+    return [{"key": k, "label": label, "hint": hints[k], "checked": bool(checks.get(k))} for k, label in checks_for(st)]
 
 
 def _why_zero(st, open_count, late=0):
@@ -499,9 +505,10 @@ def confirm_checks(st):
                  .filter(Q(member=st.member) | Q(member__isnull=True, auto_member=st.member)).count())
     if open_recs:
         blocks.append(f"承認していない経費が {open_recs}件 あります（給与の画面の「経費」で承認か対象外に）。")
-    left = [label for k, label in STATEMENT_CHECKS if not (st.checks or {}).get(k)]
+    need = checks_for(st)
+    left = [label for k, label in need if not (st.checks or {}).get(k)]
     if left:
-        blocks.append(f"確認チェックが終わっていません（{len(STATEMENT_CHECKS) - len(left)}/{len(STATEMENT_CHECKS)}）。")
+        blocks.append(f"確認チェックが終わっていません（{len(need) - len(left)}/{len(need)}）。")
     prev = (PayrollStatement.objects.filter(member=st.member, month=prev_month(st.month), status=S.CONFIRMED)
             .values_list("net_amount", flat=True).first())
     if prev and st.net_amount is not None and abs(st.net_amount - prev) > max(abs(prev) * 0.3, 30000):
@@ -687,7 +694,7 @@ def review_action(request, pk):
                 if request.headers.get("x-requested-with") == "fetch":
                     from django.http import JsonResponse
 
-                    return JsonResponse({"ok": True, "done": sum(1 for k, _ in STATEMENT_CHECKS if checks.get(k)), "total": len(STATEMENT_CHECKS)})
+                    return JsonResponse({"ok": True, "done": sum(1 for k, _ in checks_for(st) if checks.get(k)), "total": len(checks_for(st))})
                 messages.success(request, "確認チェックを保存しました。")
             elif action == "adhoc_add" and p.get("monthly"):
                 # 毎月入れる項目（例：コンサル代）：この人専用の固定額の項目にして、この月から毎月自動で入れる
@@ -951,7 +958,7 @@ def month_home(request):
         rows.append({"st": st, "slip": slip, "unit": inputs.get("unit_price"), "conf": inputs.get("confirmed_count"),
                      "commission": commission, "transport": lines.get("transport_contractor", lines.get("transport_intern", 0)),
                      "gas": lines.get("gasoline", 0), "errors": notes, "warns": warns,
-                     "chk_done": len([k for k, _ in STATEMENT_CHECKS if (st.checks or {}).get(k)]), "chk_total": len(STATEMENT_CHECKS),
+                     "chk_done": len([k for k, _ in checks_for(st) if (st.checks or {}).get(k)]), "chk_total": len(checks_for(st)),
                      "late": late_by_member.get(st.member_id, 0) if st.is_confirmed else 0,
                      "why_zero": _why_zero(st, open_by_member.get(st.member_id, 0),
                                            late_by_member.get(st.member_id, 0) if st.is_confirmed else 0)})
@@ -1071,6 +1078,17 @@ def month_action(request):
         messages.success(request, f"{ok}人を確定しました。")
         if skipped:
             messages.warning(request, f"確認が必要なので確定していません：{'、'.join(skipped)}（1人ずつ確認から）")
+    elif action == "check_all":
+        # 代表に送って見てもらった後：全員分の確認チェックをまとめて付ける（1人ずつ押さなくてよい）
+        n = 0
+        for st in PayrollStatement.objects.filter(month=month).exclude(status=S.CONFIRMED).select_related("member"):
+            checks = dict(st.checks or {})
+            for k, _ in checks_for(st):
+                checks[k] = True
+            PayrollStatement.objects.filter(pk=st.pk).update(checks=checks)
+            n += 1
+        audit.log("payroll.check_all", target_type="payroll_month", target_id=month.isoformat(), after={"人数": n}, user=request.user)
+        messages.success(request, f"{n}人分の確認チェックを付けました。")
     elif action == "reopen_late":
         # 確定した後に経費が入った人：確定を取り消して計算し直す（もう一度確定する）
         st = get_object_or_404(PayrollStatement, pk=request.POST.get("st"), month=month)
