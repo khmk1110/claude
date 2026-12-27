@@ -1723,3 +1723,12 @@ class CheckAllTests(TableScreenshotTests):
         for st in (st_a, st_b):
             st.refresh_from_db()
             self.assertFalse(any("確認チェック" in b for b in confirm_checks(st)[0]))
+
+
+class NoTemplateCommentLeakTests(TableScreenshotTests):
+    def test_share_button_note_not_shown(self):
+        st = PayrollStatement.objects.create(member=self.a, month=NOV, employment_type="contractor")
+        PayrollStatement.objects.filter(pk=st.pk).update(status="confirmed", net_amount=1000, snapshot={"lines": []})
+        page = self.client.get("/payroll/?month=2026-11&step=5")
+        self.assertNotContains(page, "{#")
+        self.assertNotContains(page, "compact（1人ずつ）")

@@ -1,5 +1,5 @@
-{# 明細PDFをスマホの共有（LINE・Googleドライブなど）で送る。PDFと一緒に「お疲れ様です！今月の給与明細になります。」を送る。
-   compact（1人ずつ）の時：送ったら「✓ 送信済」にして、次の人のPDFを用意しておく（次は1回押すだけ）。 #}
+{% comment %}明細PDFをスマホの共有（LINE・Googleドライブなど）で送る。PDFと一緒に「お疲れ様です！今月の給与明細になります。」を送る。
+   compact（1人ずつ）の時：送ったら「✓ 送信済」にして、次の人のPDFを用意しておく（次は1回押すだけ）。{% endcomment %}
 <div class="share-pdfs" data-files='[{% for u, n in files %}{"url":"{{ u }}","name":"{{ n|escapejs }}"}{% if not forloop.last %},{% endif %}{% endfor %}]'
      data-zip="{{ zip_url|default:'' }}" data-mark="{{ mark|default:'' }}" data-sent-url="{{ sent_url|default:'' }}"{% if compact %} data-compact="1"{% endif %}>
   <button type="button" class="btn {% if compact %}btn-sm share-sm{% else %}btn-primary btn-big{% endif %} {% if sent %}is-sent{% endif %}" data-share disabled>{% if compact %}{% if sent %}✓ 送信済{% else %}用意中…{% endif %}{% else %}PDFを用意しています…{% endif %}</button>
