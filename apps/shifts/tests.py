@@ -401,3 +401,20 @@ class DayListMonthDayFormatTests(TestCase):
         self.assertEqual(parse_day_list("1/4/8", 31, 1), [1, 4, 8])  # 前からの書き方もそのまま
         with self.assertRaises(DayListError):
             parse_day_list("2月3日", 31, 1)  # 違う月の日付は止める
+
+
+class NumbersPasteLineMessageTests(TestCase):
+    def test_paste_holiday_message_saves_off_days(self):
+        from datetime import date
+
+        from apps.shifts.models import ShiftEntry
+
+        user = User.objects.create_user("u", password="x-pass-12345")
+        self.client.force_login(user)
+        m = Member.objects.create(name="架空 島", employment_type="contractor", shift_input_mode="work")
+        text = "架空\n【1月 休み予定】\n1月1日（金）\n1月2日（土）\n1月6日（水）"
+        self.client.post("/shifts/numbers/?month=2027-01", {"month": "2027-01", f"mode_{m.pk}": "work", f"days_{m.pk}": text,
+                                                              f"initial_{m.pk}": "", f"initial_mode_{m.pk}": "work"})
+        off = sorted(e.date.day for e in ShiftEntry.objects.filter(member=m, work_type__code="off"))
+        self.assertEqual(off, [1, 2, 6])  # 「休み予定」と書いてあるので休みの日として入る
+        self.assertEqual(ShiftEntry.objects.filter(member=m, work_type__code="work").count(), 31 - 3)

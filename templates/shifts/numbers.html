@@ -18,7 +18,7 @@
       </span>
       <span class="num-count small muted" data-count></span>
     </div>
-    <input class="num-input" name="days_{{ r.member.pk }}" value="{{ r.text }}" placeholder="例）1,4,8,12" inputmode="text" autocomplete="off" {% if locked %}disabled{% endif %}>
+    <textarea class="num-input" name="days_{{ r.member.pk }}" rows="1" placeholder="例）1,4,8,12 ／ LINEの文をそのまま貼ってもOK" autocomplete="off" {% if locked %}disabled{% endif %}>{{ r.text }}</textarea>
     <input type="hidden" name="initial_{{ r.member.pk }}" value="{{ r.initial }}"><input type="hidden" name="initial_mode_{{ r.member.pk }}" value="{{ r.mode }}">
     <div class="mini" data-mini data-special="{{ r.specials|join:',' }}"></div>
     {% if r.error %}<div class="text-danger small">{{ r.error }}</div>{% endif %}
@@ -31,16 +31,33 @@
 <script>
 (() => {
   const last = {{ last }}, first = {{ first_weekday }};
+  const month = {{ month|date:"n" }};
   const parse = t => {
     const out = new Set(); let bad = false;
-    t.normalize("NFKC").split(/[,，、.．\s・/]+/).forEach(x => { if (!x) return; if (!/^\d+$/.test(x)) { bad = true; return; }
+    const s = t.normalize("NFKC");
+    const md = [...s.matchAll(/(\d{1,2})\s*月\s*(\d{1,2})\s*日/g)];
+    if (md.length) {  // 「1月6日（水）」の書き方：日付の部分だけ拾う（見出し・曜日・名前は読み飛ばす）
+      md.forEach(m => { const mo = +m[1], d = +m[2]; if (mo !== month || d < 1 || d > last) bad = true; else out.add(d); });
+      return {days: out, bad};
+    }
+    s.split(/[,，、.．\s・/]+/).forEach(x => { if (!x) return; if (!/^\d+$/.test(x)) { bad = true; return; }
       const n = +x; if (n < 1 || n > last) bad = true; else out.add(n); });
     return {days: out, bad};
   };
   document.querySelectorAll("[data-row]").forEach(row => {
     const input = row.querySelector(".num-input"), mini = row.querySelector("[data-mini]"), count = row.querySelector("[data-count]");
     const special = new Set((mini.dataset.special || "").split(",").filter(Boolean).map(Number));
+    const autoMode = () => {  // 「休み予定」と書いてあれば休み、「出勤」とあれば出勤日に切り替える
+      const v = input.value;
+      if (!/月/.test(v) || !/日/.test(v)) return;
+      const off = /休み/.test(v), on = /出勤/.test(v);
+      if (off === on) return;
+      const r = row.querySelector(`input[type=radio][value=${off ? "off" : "work"}]`);
+      if (r && !r.checked) r.checked = true;
+    };
+    const grow = () => { input.style.height = "auto"; input.style.height = input.scrollHeight + "px"; };
     const render = () => {
+      autoMode(); grow();
       const mode = row.querySelector("input[type=radio]:checked").value;
       const {days, bad} = parse(input.value);
       let html = "", work = 0;
