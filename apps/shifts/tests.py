@@ -390,3 +390,14 @@ class SurnameMatchingTests(TestCase):
         self.assertEqual(set(match_member("矢野").candidates), {b1, b2})
         self.assertEqual(match_member("大石").member, now)        # 退職者と同じ名字でも在籍中が1人ならその人
         self.assertEqual(match_member("三郎").member, b2)         # 下の名前だけ
+
+
+class DayListMonthDayFormatTests(TestCase):
+    def test_line_holiday_message(self):
+        from apps.shifts.legacy import DayListError, parse_day_list
+
+        text = "架空\n\n【1月 休み予定】\n\n1月1日（金）\n1月2日（土）\n1月6日（水）\n1月27日（水）"
+        self.assertEqual(parse_day_list(text, 31, 1), [1, 2, 6, 27])
+        self.assertEqual(parse_day_list("1/4/8", 31, 1), [1, 4, 8])  # 前からの書き方もそのまま
+        with self.assertRaises(DayListError):
+            parse_day_list("2月3日", 31, 1)  # 違う月の日付は止める

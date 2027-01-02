@@ -252,8 +252,10 @@ def numbers(request):
             initial_mode = request.POST.get(f"initial_mode_{m.pk}", "")
             if text == initial and mode == initial_mode:
                 continue  # 変更なし
+            if "月" in text and "日" in text and ("休み" in text or "出勤" in text) and not ("休み" in text and "出勤" in text):
+                mode = "off" if "休み" in text else "work"  # 「【1月 休み予定】」のように書いてあれば、休みの日として読む
             try:
-                listed = set(parse_day_list(text, last))
+                listed = set(parse_day_list(text, last, month.month))
             except DayListError as e:
                 errors[m.pk] = str(e)
                 continue

@@ -11,7 +11,10 @@ class DayListError(ValueError):
     pass
 
 
-def parse_day_list(value, last_day: int) -> list[int]:
+_MD = re.compile(r"(\d{1,2})\s*月\s*(\d{1,2})\s*日")
+
+
+def parse_day_list(value, last_day: int, month: int | None = None) -> list[int]:
     """'1,2,3' / '1、2' / '1.4.8' / 21.22（数値）などを日付の一覧にする。
 
     範囲外の日付や数字以外が含まれる場合はエラーにする（推測で補正しない）。
@@ -33,6 +36,18 @@ def parse_day_list(value, last_day: int) -> list[int]:
             raise DayListError(f"「{text}」は数値として保存され、日付が欠けた可能性があります（例: 21.20 → 21.2）。")
     else:
         text = unicodedata.normalize("NFKC", str(value))
+        if _MD.search(text):
+            # LINEの「1月6日（水）」のような書き方：日付の部分だけ拾う（見出し・曜日・名前は読み飛ばす）
+            days = []
+            for mo, d in _MD.findall(text):
+                mo, d = int(mo), int(d)
+                if month and mo != month:
+                    raise DayListError(f"{mo}月の日付が入っています（この画面は{month}月です）。")
+                if not 1 <= d <= last_day:
+                    raise DayListError(f"{d}日はこの月にありません。")
+                if d not in days:
+                    days.append(d)
+            return sorted(days)
     days = []
     for token in _SEP.split(text.strip()):
         if token == "":
